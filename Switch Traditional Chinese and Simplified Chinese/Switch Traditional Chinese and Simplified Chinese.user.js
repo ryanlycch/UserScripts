@@ -6,7 +6,7 @@
 // @namespace    hoothin
 // @supportURL   https://github.com/hoothin/UserScripts
 // @homepageURL  https://github.com/hoothin/UserScripts
-// @version      1.2.7.9
+// @version      1.2.7.12
 // @description        任意轉換網頁中的簡體中文與正體中文（默認簡體→正體），顯示漢字對應漢語拼音，自訂任意替換文本
 // @description:zh-CN  任意转换网页中的简体中文与繁体中文（默认繁体→简体），显示汉字对应汉语拼音，自定义任意替换文本
 // @description:ja     ウェブページ上の簡体字中国語と繁体字中国語を自由に変換し、中国語の文字にひらがなを表示し、任意の文字を置き換えることができます。
@@ -151,10 +151,6 @@
         '栗':[
             '栗',
             ['慄','战栗','颤栗','不寒而栗']
-        ],
-        '凄':[
-            '淒',
-            ['悽','凄厉','凄惨','悲凄','凄苦']
         ],
         '沈':[
             '沈',
@@ -389,7 +385,7 @@
         '干':[
             '幹',
             ['乾','口干','吃干','吐干','吮干','吸干','吹干','呷干','喉干','喝干','嘴干','太干','干井','干似','干冰','干冷','干化','干咳','干咽','干品','干哥','干嚎','干土','干坤','干妹','干姊','干姐','干姜','干娘','干爹','干爸','干妈','干季','干巴','干布','干干','干式','干弟','干性','干料','干旱','干杯','干果','干枝','干枯','干柴','干梅','干沙','干泥','干洗','干涸','干渴','干焦','干熬','干燥','干爽','干球','干疤','干瘦','干眼','干瞪','干硬','干窘','干笑','干等','干粉','干耗','干肉','干股','干脆','干花','干草','干菜','干薪','干衣','干裂','干透','干酪','干醋','干隆','干面','弄干','很干','抹干','抽干','揩干','擦干','晾干','朝干','未干','杯干','果干','桑干','榨干','水干','流干','海干','滴干','炒干','烘干','烤干','焙干','焦干','煨干','熨干','略干','碗干','粉干','耗干','肉干','舔干','菜干','蒸干','速干','干儿','干哑','干呕','干坛','干孙','干尸','干搁','干晒','干净','干涩','干涧','干湿','干热','干烧','干瘪','干瘾','干发','干粮','干结','干丝','干声','干叶','干号','干货','干阳','干饭','拧干','晒干','极干','泪干','沥干','烧干','烩干','发干','笋干','绞干','阴干','难干','风干','饮干','饼干','鱼干','唇干'],
-            ['干','干系','天干','干涉','干扰','干戈','相干']
+            ['干','干系','天干','干涉','干扰','干戈','相干','不干','干我什','干我事','干我的事','干你什','干你事','干你的事','干他什','干他事','干他的事','干她什','干她事','干她的事']
         ],
         '了':[
             '了',
@@ -871,11 +867,15 @@
                                     var curOther=others[k],fadd=curOther.indexOf(char),badd=curOther.length-1-fadd,x=0;
                                     var processChar=char;
                                     while(fadd-->0){
-                                        if(char_f[x])processChar=char_f[x]+processChar;
+                                        if (!char_f[x]) break;
+                                        processChar=char_f[x]+processChar;
+                                        x++;
                                     }
                                     x=0;
                                     while(badd-->0){
-                                        if(char_b[x])processChar+=char_b[x];
+                                        if (!char_b[x]) break;
+                                        processChar+=char_b[x];
+                                        x++;
                                     }
                                     if(processChar.indexOf(curOther) != -1){
                                         newChar=otherChar;
@@ -944,11 +944,15 @@
                                     var curOther=others[k],fadd=curOther.indexOf(char),badd=curOther.length-1-fadd,x=0;
                                     var processChar=char;
                                     while(fadd-->0){
-                                        if(char_f[x])processChar=char_f[x]+processChar;
+                                        if (!char_f[x]) break;
+                                        processChar=char_f[x]+processChar;
+                                        x++;
                                     }
                                     x=0;
                                     while(badd-->0){
-                                        if(char_b[x])processChar+=char_b[x];
+                                        if (!char_b[x]) break;
+                                        processChar+=char_b[x];
+                                        x++;
                                     }
                                     if(processChar.indexOf(curOther) != -1){
                                         newChar=otherChar;
@@ -1122,6 +1126,17 @@
     _unsafeWindow.tc2sc = simplized;
     _unsafeWindow.sc2tc = traditionalized;
 
+    window.addEventListener("message", function(event) {
+        if (event.data && event.data.type === "switchChineseRequest") {
+            const receivedData = event.data.payload;
+            const result = receivedData.target === 'sc' ? simplized(receivedData.str) : traditionalized(receivedData.str);
+            window.postMessage({
+                type: "switchChineseResult",
+                payload: result
+            }, "*");
+        }
+    });
+
     var storage = {
         supportGM: typeof GM_getValue == 'function' && typeof GM_getValue('a', 'b') != 'undefined',
         supportGMPromise: typeof GM != 'undefined' && typeof GM.getValue == 'function' && typeof GM.getValue('a','b') != 'undefined',
@@ -1217,14 +1232,14 @@
                 curLang = isSimple;
             }
             curLang=!curLang;
-            activeEle.innerHTML=curLang?traditionalized(activeEle.innerHTML):simplized(activeEle.innerHTML);
-            activeEle.value=curLang?traditionalized(activeEle.value):simplized(activeEle.value);
+            activeEle.innerHTML=curLang?simplized(activeEle.innerHTML):traditionalized(activeEle.innerHTML);
+            activeEle.value=curLang?simplized(activeEle.value):traditionalized(activeEle.value);
         }else if("INPUT"==activeEle.nodeName.toUpperCase()){
             if (curInput != activeEle) {
                 curLang = isSimple;
             }
             curLang=!curLang;
-            activeEle.value=curLang?traditionalized(activeEle.value):simplized(activeEle.value);
+            activeEle.value=curLang?simplized(activeEle.value):traditionalized(activeEle.value);
         }else{
             var selecter;
             if(window.getSelection()){
@@ -1713,12 +1728,16 @@
                     storage.setItem('sc2tcCombConfig', sc2tcCombConfig);
                 } catch (e) {
                     console.log(e);
+                    alert("自訂簡繁用語轉換格式錯誤：" + e);
+                    return;
                 }
                 try {
                     illiteracyConfig = customIlliteracyInput.value ? JSON.parse(customIlliteracyInput.value) : "";
                     storage.setItem('illiteracyConfig', illiteracyConfig);
                 } catch (e) {
                     console.log(e);
+                    alert("通用字詞轉換格式錯誤：" + e);
+                    return;
                 }
                 storage.setItem('sc2tcCombTree', "");
                 storage.setItem('tc2scCombTree', "");
@@ -1888,32 +1907,38 @@
             function makeCombTree(key, value) {
                 let curTree=sc2tcCombTree;
                 for(let i=0;i<key.length;i++){
+                    let curKey=key.charAt(i);
+                    let branch=curTree[curKey];
                     let newTree={};
                     if(i==key.length-1){
                         newTree={"end":value};
+                        if(branch){
+                            branch.end=value;
+                        }
                     }
-                    let curKey=key.charAt(i);
-                    let branch=curTree[curKey];
-                    if(!branch){
+                    if(branch){
+                        curTree=branch;
+                    }else{
                         curTree[curKey]=newTree;
                         curTree=newTree;
-                    }else{
-                        curTree=branch;
                     }
                 }
                 curTree=tc2scCombTree;
                 for(let i=0;i<value.length;i++){
+                    let curKey=value.charAt(i);
+                    let branch=curTree[curKey];
                     let newTree={};
                     if(i==value.length-1){
                         newTree={"end":key};
+                        if(branch){
+                            branch.end=key;
+                        }
                     }
-                    let curKey=value.charAt(i);
-                    let branch=curTree[curKey];
-                    if(!branch){
+                    if(branch){
+                        curTree=branch;
+                    }else{
                         curTree[curKey]=newTree;
                         curTree=newTree;
-                    }else{
-                        curTree=branch;
                     }
                 }
             }

@@ -12,10 +12,10 @@
 // @description:ja       画像を強力に閲覧できるツール。ポップアップ表示、拡大・縮小、回転、一括保存などの機能を自動で実行できます
 // @description:pt-BR    Poderosa ferramenta de visualização de imagens on-line, que pode pop-up/dimensionar/girar/salvar em lote imagens automaticamente
 // @description:ru       Мощный онлайн-инструмент для просмотра изображений, который может автоматически отображать/масштабировать/вращать/пакетно сохранять изображения
-// @version              2025.9.5.2
+// @version              2026.9.29.1
 // @icon                 data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAMAAADXqc3KAAAAV1BMVEUAAAD////29vbKysoqKioiIiKysrKhoaGTk5N9fX3z8/Pv7+/r6+vk5OTb29vOzs6Ojo5UVFQzMzMZGRkREREMDAy4uLisrKylpaV4eHhkZGRPT08/Pz/IfxjQAAAAgklEQVQoz53RRw7DIBBAUb5pxr2m3/+ckfDImwyJlL9DDzQgDIUMRu1vWOxTBdeM+onApENF0qHjpkOk2VTwLVEF40Kbfj1wK8AVu2pQA1aBBYDHJ1wy9Cf4cXD5chzNAvsAnc8TjoLAhIzsBao9w1rlVTIvkOYMd9nm6xPi168t9AYkbANdajpjcwAAAABJRU5ErkJggg==
 // @namespace            https://github.com/hoothin/UserScripts
-// @homepage             https://github.com/hoothin/UserScripts/tree/master/Picviewer%20CE%2B
+// @homepage             https://pv.hoothin.com/
 // @supportURL           https://github.com/hoothin/UserScripts/issues
 // @connect              www.google.com
 // @connect              www.google.com.hk
@@ -46,10 +46,8 @@
 // @grant                GM.notification
 // @grant                unsafeWindow
 // @require              https://update.greasyfork.org/scripts/6158/23710/GM_config%20CN.js
-// @require              https://update.greasyfork.org/scripts/438080/1655629/pvcep_rules.js
-// @require              https://update.greasyfork.org/scripts/440698/1653424/pvcep_lang.js
-// @downloadURL          https://greasyfork.org/scripts/24204-picviewer-ce/code/Picviewer%20CE+.user.js
-// @updateURL            https://greasyfork.org/scripts/24204-picviewer-ce/code/Picviewer%20CE+.meta.js
+// @require              https://update.greasyfork.org/scripts/438080/1945644/pvcep_rules.js
+// @require              https://update.greasyfork.org/scripts/440698/1945643/pvcep_lang.js
 // @match                *://*/*
 // @exclude              http://www.toodledo.com/tasks/*
 // @exclude              http*://maps.google.com*/*
@@ -57,6 +55,7 @@
 // @exclude              *://mega.*/*
 // @exclude              *://*.mega.*/*
 // @exclude              *://onedrive.live.com/*
+// @exclude              *://teams.live.com/*
 // @run-at               document-end
 // @created              2011-6-15
 // @contributionURL      https://ko-fi.com/hoothin
@@ -11927,7 +11926,7 @@ var floatBar;
     'use strict';
 
     //var siteInfo = [{}];
-    var debug;
+    var debug = console.log.bind(console);
     var lang;
     function initLang(){
         let customLang=storage.getItem("customLang")||'auto';
@@ -12057,6 +12056,186 @@ ImgOps | https://imgops.com/#b#`;
         }
     } else GM_fetch = fetch;
 
+    class ImageSizeFetcher {
+        constructor(gmXhr, config = {}) {
+            if (!gmXhr) throw new Error("GM_xmlhttpRequest is required");
+            this.gmXhr = gmXhr;
+            this.cache = new Map();
+            this.queue = [];
+            this.activeCount = 0;
+            this.concurrency = config.concurrency || 3;
+            this.timeout = config.timeout || 5000;
+        }
+
+        async getSize(url, options = {}) {
+            const { force = false, strategy = 'auto' } = options;
+            if (!url) return null;
+
+            if (!force && this.cache.has(url)) {
+                return this.cache.get(url);
+            }
+
+            if (url.startsWith('data:')) {
+                const size = this._calculateBase64Size(url);
+                this.cache.set(url, size);
+                return size;
+            }
+
+            if (url.startsWith('blob:')) {
+                return this._getBlobSize(url);
+            }
+
+            if (strategy === 'local-only' || strategy === 'auto') {
+                const perfSize = this._getFromPerformance(url);
+                if (perfSize !== null) {
+                    this.cache.set(url, perfSize);
+                    return perfSize;
+                }
+                if (strategy === 'local-only') return null;
+            }
+
+            return this._scheduleRequest(url);
+        }
+
+        _calculateBase64Size(dataUrl) {
+            const base64Str = dataUrl.split(',')[1];
+            if (!base64Str) return 0;
+            const len = base64Str.length;
+            const padding = (base64Str.match(/=/g) || []).length;
+            return (len * 3 / 4) - padding;
+        }
+
+        async _getBlobSize(blobUrl) {
+            try {
+                const response = await fetch(blobUrl);
+                const blob = await response.blob();
+                return blob.size;
+            } catch (e) {
+                console.error('Blob fetch failed', e);
+                return null;
+            }
+        }
+
+        _getFromPerformance(url) {
+            const entries = performance.getEntriesByName(url);
+            if (entries.length > 0) {
+                const entry = entries[entries.length - 1];
+                if (entry.decodedBodySize > 0) return entry.decodedBodySize;
+                if (entry.encodedBodySize > 0) return entry.encodedBodySize;
+            }
+            return null;
+        }
+
+        _scheduleRequest(url) {
+            return new Promise((resolve, reject) => {
+                this.queue.push({ url, resolve, reject });
+                this._processQueue();
+            });
+        }
+
+        _processQueue() {
+            if (this.activeCount >= this.concurrency || this.queue.length === 0) {
+                return;
+            }
+
+            this.activeCount++;
+            const { url, resolve, reject } = this.queue.shift();
+
+            this._fetchByHead(url)
+                .then(size => {
+                    if (size !== null) this.cache.set(url, size);
+                    resolve(size);
+                })
+                .catch(err => {
+                    console.warn(`Fetch size failed for ${url}`, err);
+                    resolve(null);
+                })
+                .finally(() => {
+                    this.activeCount--;
+                    this._processQueue();
+                });
+        }
+
+        _fetchByHead(url) {
+            return new Promise((resolve, reject) => {
+                this.gmXhr({
+                    method: "HEAD",
+                    url: url,
+                    timeout: this.timeout,
+                    onload: (response) => {
+                        const lenStr = response.responseHeaders.match(/content-length:\s*(\d+)/i);
+                        if (lenStr && lenStr[1]) {
+                            resolve(parseInt(lenStr[1], 10));
+                        } else {
+                            resolve(null);
+                        }
+                    },
+                    onerror: (err) => reject(err),
+                    ontimeout: () => reject(new Error("Timeout"))
+                });
+            });
+        }
+    }
+
+    function formatBytes(bytes) {
+        if (bytes === null || typeof bytes === "undefined" || isNaN(bytes) || bytes < 0) return "";
+        const units = ["B", "KB", "MB", "GB", "TB"];
+        let size = bytes;
+        let unitIndex = 0;
+        while (size >= 1024 && unitIndex < units.length - 1) {
+            size /= 1024;
+            unitIndex++;
+        }
+        const precision = size >= 100 ? 0 : (size >= 10 ? 1 : 2);
+        const value = size.toFixed(precision).replace(/\.0+$|(\.[0-9]*[1-9])0+$/, "$1");
+        return value + " " + units[unitIndex];
+    }
+
+    function updateGalleryHeaderSize(gallery, img, strategy) {
+        if (!gallery || !gallery.eleMaps || !gallery.eleMaps['head-left-img-info-size']) return;
+        const sizeSpan = gallery.eleMaps['head-left-img-info-size'];
+        sizeSpan.textContent = "";
+        sizeSpan.title = "";
+        if (!img || img.nodeName !== 'IMG') return;
+        const sizeUrl = img.src;
+        if (!sizeUrl) return;
+        imageSizeFetcher.getSize(sizeUrl, { strategy: strategy || 'auto' }).then(size => {
+            if (size === null) return;
+            if (gallery.img !== img || img.src !== sizeUrl) return;
+            if (img.naturalWidth && img.naturalHeight) {
+                gallery.eleMaps['head-left-img-info-resolution'].textContent = img.naturalWidth + " x " + img.naturalHeight;
+            }
+            const sizeText = formatBytes(size);
+            sizeSpan.textContent = "(" + sizeText + ")";
+            sizeSpan.title = sizeText;
+        });
+    }
+
+    function updateViewmoreSizeLabel(labelNode, baseText, url, strategy, baseTextGetter) {
+        if (!labelNode || !url) return;
+        const initText = typeof baseTextGetter === "function" ? baseTextGetter() : baseText;
+        labelNode.textContent = initText;
+        imageSizeFetcher.getSize(url, { strategy: strategy || 'local-only' }).then(size => {
+            if (size === null) return;
+            const sizeText = formatBytes(size);
+            const currentBase = typeof baseTextGetter === "function" ? baseTextGetter() : baseText;
+            labelNode.textContent = currentBase + " | " + sizeText;
+        });
+    }
+
+    var viewmoreAutoSizeThrottle = { last: 0 };
+    function scheduleViewmoreAutoSize(labelNode, baseText, url, baseTextGetter) {
+        if (!labelNode || !url) return;
+        var now = Date.now();
+        var delay = Math.max(0, 800 - (now - viewmoreAutoSizeThrottle.last));
+        setTimeout(() => {
+            viewmoreAutoSizeThrottle.last = Date.now();
+            updateViewmoreSizeLabel(labelNode, baseText, url, 'auto', baseTextGetter);
+        }, delay);
+    }
+
+    var imageSizeFetcher = new ImageSizeFetcher(_GM_xmlhttpRequest, { concurrency: 3, timeout: 5000 });
+
     var canvas = document.createElement('CANVAS');
     if (document.body) {
         if (canvas.style) canvas.style.display = "none";
@@ -12157,6 +12336,7 @@ ImgOps | https://imgops.com/#b#`;
         var root_page = /^[^\?#]*\//.exec(url)[0],
             root_domain = /^\w+\:\/\/\/?[^\/]+/.exec(root_page)[0],
             absolute_regex = /^\w+\:\/\//;
+        src = src.replace(/^\/(\.\.\/)+/, "/");
         while (src.indexOf("../") === 0) {
             src = src.substr(3);
             root_page = root_page.replace(/\/[^\/]+\/$/, "/");
@@ -12168,20 +12348,19 @@ ImgOps | https://imgops.com/#b#`;
         return (absolute_regex.test(src) ? src : ((src.charAt(0) === "/" ? root_domain : root_page) + src));
     }
 
-    var _GM_download = (typeof GM_download == 'undefined') ? (url, name, type) => {
+    var _GM_download = (typeof GM_download == 'undefined') ? (url, name) => {
         url = canonicalUri(url);
         urlToBlob(url, (blob, ext) => {
             if(blob){
                 try {
-                    saveAs(blob, document.title.replace(/[\*\/:<>\?\\\|]/g, "") + " - " + getRightSaveName(url, name, type, ext));
+                    saveAs(blob, ext && /^\w{2,5}$/.test(ext) ? name.replace(/\.\w+$/, '') + '.' + ext : name);
                 } catch(e) {
                     console.log(e);
                 }
             }
         });
-    } : (url, name, type) => {
+    } : (url, name) => {
         url = canonicalUri(url);
-        name = document.title.replace(/[\*\/:<>\?\\\|]/g, "") + " - " + getRightSaveName(url, name, type);
         let urlSplit = ["", ""];
         if (url.split) {
             urlSplit = url.split("/");
@@ -12220,7 +12399,33 @@ ImgOps | https://imgops.com/#b#`;
         img.src = dataurl;
     }
     function urlToBlobWithFetch(urlString, cb){
-        fetch(urlString).then(response => response.blob()).then(blob => cb(blob)).catch(error => {
+        fetch(urlString).then(response => response.blob()).then(blob => {
+            let ext = extFromMimeAndUrl(blob.type, urlString);
+            if (blob.type && blob.type.indexOf("text/html") === 0 && (blob.size || 0) < 1000) return cb(null, '');
+            if (ext === "none") ext = "webp";
+            let conversion = formatDict.get(ext);
+            if (canvas && conversion) {
+                var self = this;
+                var a = new FileReader();
+                a.readAsDataURL(blob);
+                a.onload = function (e) {
+                    dataURLToCanvas(e.target.result, canvas => {
+                        canvas.toBlob(nblob => {
+                            if (!nblob) {
+                                cb(blob);
+                            } else {
+                                cb(nblob, conversion || "png");
+                            }
+                        }, "image/" + (conversion || "png"));
+                    });
+                };
+                a.onerror = function (e){
+                    cb(blob);
+                }
+            } else {
+                cb(blob, ext);
+            }
+        }).catch(error => {
             cb(null);
         });
     }
@@ -12372,6 +12577,23 @@ ImgOps | https://imgops.com/#b#`;
         return "";
     }
     var cookie;
+    function extFromMimeAndUrl(mimeType, url) {
+        let ext = '';
+        if (mimeType) {
+            const cleanMime = mimeType.split(';')[0].trim().toLowerCase();
+            if (cleanMime.indexOf('image/') === 0) {
+                ext = cleanMime.slice(6);
+            } else if (cleanMime.indexOf('text/html') === 0) {
+                ext = 'text/html';
+            }
+        }
+        if (!ext) {
+            const m = String(url || '').match(/\.([a-z0-9]+)(?:$|[?#])/i);
+            ext = m ? m[1].toLowerCase() : '';
+        }
+        if (ext.indexOf('/') !== -1) ext = '';
+        return ext;
+    }
     function urlToBlob(url, cb, forcePng, tryTimes = 0) {
         tryTimes++;
         if (tryTimes > 3) {
@@ -12391,8 +12613,11 @@ ImgOps | https://imgops.com/#b#`;
             onload: function(d) {
                 let blob = d.response;
                 if (!blob.type) return urlToBlob(url, cb, forcePng, tryTimes);
-                let ext = blob.type.replace(/.*image\/([\w\-]+).*/, "$1");
-                if (ext === "text/html" && (blob.size || 0) < 1000) return cb(null, '');
+                let ext = extFromMimeAndUrl(blob.type, url);
+                if (blob.type && blob.type.indexOf("text/html") === 0 && (blob.size || 0) < 100000) {
+                    urlToBlobWithFetch(url, cb);
+                    return;
+                }
                 if (ext === "none") ext = "webp";
                 let conversion = formatDict.get(ext);
                 if (canvas && (conversion || forcePng)) {
@@ -12428,20 +12653,243 @@ ImgOps | https://imgops.com/#b#`;
         });
     }
     var prefs;
-    var escapeHTMLPolicy;
-    if (unsafeWindow.trustedTypes && unsafeWindow.trustedTypes.createPolicy) {
-        escapeHTMLPolicy=unsafeWindow.trustedTypes.createPolicy('pvcep_default', {
-            createHTML: (string, sink) => string,
-            createScriptURL: string => string,
-            createScript: string => string
+
+    function parseTrustedTypes(cspString) {
+        const policies = new Set();
+        let allowDuplicates = false;
+        let ttDirectiveFound = false;
+        const ttRegex = /trusted-types\s+([^;]+)/gi;
+        let match;
+
+        while ((match = ttRegex.exec(cspString)) !== null) {
+            ttDirectiveFound = true;
+            match[1].trim().split(/\s+/)
+                .forEach(name => {
+                if (name === "'allow-duplicates'") {
+                    allowDuplicates = true;
+                } else if (name !== "'none'") {
+                    policies.add(name.replace(/'/g, ''));
+                }
+            });
+        }
+        return { names: policies, allowDuplicates: allowDuplicates, ttDirectiveFound: ttDirectiveFound };
+    }
+
+    async function getCspTrustedTypesInfo() {
+        const combinedPolicies = new Set();
+        let combinedAllowDuplicates = false;
+        let combinedTtDirectiveFound = false;
+
+        const meta = document.querySelector('meta[http-equiv="Content-Security-Policy"]');
+        if (meta) {
+            const metaResult = parseTrustedTypes(meta.content);
+            metaResult.names.forEach(name => combinedPolicies.add(name));
+            if (metaResult.allowDuplicates) {
+                combinedAllowDuplicates = true;
+            }
+            if (metaResult.ttDirectiveFound) {
+                combinedTtDirectiveFound = true;
+            }
+        }
+
+        return new Promise((resolve) => {
+            GM_xmlhttpRequest({
+                method: "HEAD",
+                url: window.location.href,
+                onload: function(response) {
+                    const cspHeader = response.responseHeaders.split('\r\n')
+                    .filter(h => h.toLowerCase().startsWith('content-security-policy:'))
+                    .map(h => h.substring(26).trim())
+                    .join('; ');
+
+                    const headerResult = parseTrustedTypes(cspHeader);
+                    headerResult.names.forEach(name => combinedPolicies.add(name));
+                    if (headerResult.allowDuplicates) {
+                        combinedAllowDuplicates = true;
+                    }
+                    if (headerResult.ttDirectiveFound) {
+                        combinedTtDirectiveFound = true;
+                    }
+
+                    resolve({
+                        names: combinedPolicies,
+                        allowDuplicates: combinedAllowDuplicates,
+                        ttDirectiveFound: combinedTtDirectiveFound
+                    });
+                },
+                onerror: function(error) {
+                    resolve({
+                        names: combinedPolicies,
+                        allowDuplicates: combinedAllowDuplicates,
+                        ttDirectiveFound: combinedTtDirectiveFound
+                    });
+                }
+            });
         });
     }
+
+    function isTrustedTypesEnforced() {
+        try {
+            document.createElement('div').innerHTML = '';
+            return false;
+        } catch (e) {
+            return true;
+        }
+    }
+
+    async function createPolicy() {
+        if (!(unsafeWindow.trustedTypes && unsafeWindow.trustedTypes.createPolicy && isTrustedTypesEnforced())) {
+            return;
+        }
+
+        const { names: allowedNames, allowDuplicates, ttDirectiveFound } = await getCspTrustedTypesInfo();
+
+        if (ttDirectiveFound && !allowDuplicates) {
+            debug("CSP Trusted Types is enforced without 'allow-duplicates'. " +
+                         "Skipping policy creation to avoid conflicts with the page.");
+            return;
+        }
+
+        const MY_POLICY_NAME = 'pvcep_default';
+
+        try {
+            escapeHTMLPolicy = unsafeWindow.trustedTypes.createPolicy(MY_POLICY_NAME, {
+                createHTML: (string, sink) => string,
+                createScriptURL: string => string,
+                createScript: string => string
+            });
+            escapeHTMLCreator = escapeHTMLPolicy.createHTML;
+            return;
+        } catch (e) {
+        }
+        debug("Could not create any trusted types policy.");
+    }
+
+    let escapeHTMLPolicy = null;
+    let escapeHTMLCreator = null;
+    let canDirectSetHTML = true;
+    let canPolicySetHTML = true;
 
     function getBody(doc){
         return doc.body || doc.querySelector('body') || doc;
     }
     function createHTML(html){
-        return escapeHTMLPolicy?escapeHTMLPolicy.createHTML(html):html;
+        const fragment = document.createDocumentFragment();
+        if (html === null || html === undefined || html === '') return fragment;
+        parseHTMLToFragment(String(html), fragment, document);
+        return fragment;
+    }
+    const SVG_NS = 'http://www.w3.org/2000/svg';
+    const VOID_TAGS = {
+        area: true,
+        base: true,
+        br: true,
+        col: true,
+        embed: true,
+        hr: true,
+        img: true,
+        input: true,
+        link: true,
+        meta: true,
+        param: true,
+        source: true,
+        track: true,
+        wbr: true
+    };
+    const RAW_TEXT_TAGS = {
+        script: true,
+        style: true,
+        textarea: true,
+        title: true,
+        xmp: true,
+        plaintext: true,
+        noscript: true
+    };
+    const HTML_ENTITIES = {
+        amp: '&',
+        lt: '<',
+        gt: '>',
+        quot: '"',
+        apos: "'",
+        nbsp: '\u00A0'
+    };
+    function decodeEntities(text){
+        return text.replace(/&(#x?[0-9a-fA-F]+|[a-zA-Z]+);/g, function(_, code){
+            if (code[0] === '#') {
+                const isHex = code[1] === 'x' || code[1] === 'X';
+                const num = parseInt(code.slice(isHex ? 2 : 1), isHex ? 16 : 10);
+                if (!isNaN(num)) {
+                    try { return String.fromCodePoint(num); } catch(e) {}
+                }
+                return '&' + code + ';';
+            }
+            const key = code.toLowerCase();
+            return (key in HTML_ENTITIES) ? HTML_ENTITIES[key] : '&' + code + ';';
+        });
+    }
+    function parseHTMLToFragment(html, fragment, doc){
+        const stack = [fragment];
+        const tokenRe = /<!--[\s\S]*?-->|<!doctype[^>]*>|<\/?[a-zA-Z][^>]*>|[^<]+/gi;
+        let match;
+        while ((match = tokenRe.exec(html))) {
+            const token = match[0];
+            if (token[0] !== '<') {
+                const text = decodeEntities(token);
+                if (text) stack[stack.length - 1].appendChild(doc.createTextNode(text));
+                continue;
+            }
+            if (token.indexOf('<!--') === 0) {
+                continue;
+            }
+            if (/^<!doctype/i.test(token)) {
+                continue;
+            }
+            if (token[1] === '/') {
+                const tag = token.slice(2, -1).trim().toLowerCase();
+                for (let i = stack.length - 1; i > 0; i--) {
+                    const node = stack[i];
+                    if (node.nodeType === 1 && node.nodeName.toLowerCase() === tag) {
+                        stack.length = i;
+                        break;
+                    }
+                }
+                continue;
+            }
+            const tagMatch = /^<\s*([^\s/>]+)/.exec(token);
+            if (!tagMatch) continue;
+            const rawName = tagMatch[1];
+            const tagName = rawName.toLowerCase();
+            const parent = stack[stack.length - 1];
+            const parentIsSvg = parent.nodeType === 1 && parent.namespaceURI === SVG_NS;
+            const isSvg = parentIsSvg || tagName === 'svg';
+            const el = isSvg ? doc.createElementNS(SVG_NS, rawName) : doc.createElement(tagName);
+            const attrPart = token.replace(/^<\s*[^\s/>]+/, '').replace(/\/?>$/, '');
+            if (attrPart) {
+                const attrRe = /([^\s=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+                let attrMatch;
+                while ((attrMatch = attrRe.exec(attrPart))) {
+                    const name = attrMatch[1];
+                    const value = decodeEntities(attrMatch[2] || attrMatch[3] || attrMatch[4] || '');
+                    el.setAttribute(name, value);
+                }
+            }
+            parent.appendChild(el);
+            const selfClosing = token.endsWith('/>');
+            if (!selfClosing && !VOID_TAGS[tagName]) {
+                stack.push(el);
+                if (RAW_TEXT_TAGS[tagName]) {
+                    const closeRe = new RegExp('<\\/\\s*' + tagName + '\\s*>', 'ig');
+                    closeRe.lastIndex = tokenRe.lastIndex;
+                    const closeMatch = closeRe.exec(html);
+                    if (closeMatch) {
+                        const rawText = html.slice(tokenRe.lastIndex, closeMatch.index);
+                        if (rawText) el.appendChild(doc.createTextNode(rawText));
+                        tokenRe.lastIndex = closeMatch.index + closeMatch[0].length;
+                        stack.pop();
+                    }
+                }
+            }
+        }
     }
     function createScriptURL(html){
         return escapeHTMLPolicy?escapeHTMLPolicy.createScriptURL(html):html;
@@ -12449,11 +12897,53 @@ ImgOps | https://imgops.com/#b#`;
     function createScript(html){
         return escapeHTMLPolicy?escapeHTMLPolicy.createScript(html):html;
     }
+    function tryDirectSetHTML(target, htmlStr){
+        if (!canDirectSetHTML) return false;
+        try {
+            target.innerHTML = htmlStr;
+            return true;
+        } catch (e) {
+            canDirectSetHTML = false;
+            return false;
+        }
+    }
+    function ensureEscapeHTMLCreator(){
+        if (!canPolicySetHTML) return null;
+        if (escapeHTMLCreator) return escapeHTMLCreator;
+        if (escapeHTMLPolicy && typeof escapeHTMLPolicy.createHTML === "function") {
+            escapeHTMLCreator = escapeHTMLPolicy.createHTML;
+            return escapeHTMLCreator;
+        }
+        return null;
+    }
+    function tryPolicySetHTML(target, htmlStr){
+        if (!canPolicySetHTML) return false;
+        const creator = ensureEscapeHTMLCreator();
+        if (!creator) return false;
+        try {
+            target.innerHTML = creator(htmlStr);
+            return true;
+        } catch (e) {
+            canPolicySetHTML = false;
+            return false;
+        }
+    }
+    function setHTML(target, html){
+        if (!target) return;
+        const htmlStr = html === null || html === undefined ? '' : String(html);
+        if (tryDirectSetHTML(target, htmlStr) || tryPolicySetHTML(target, htmlStr)) return;
+        const fragment = createHTML(htmlStr);
+        while (target.firstChild) {
+            target.removeChild(target.firstChild);
+        }
+        target.appendChild(fragment);
+    }
     async function init(topObject,window,document,arrayFn,envir,storage,unsafeWindow){
+        await createPolicy();
         // 默认设置，请到设置界面修改
         prefs={
             floatBar:{//浮动工具栏相关设置.
-                butonOrder:['actual','current','gallery','magnifier','download'],//按钮排列顺序'actual'(实际的图片),'current'(当前显示的图片),'magnifier'(放大镜观察),'gallery'(图集),'search'(搜索原图)
+                butonOrder:['actual','current','gallery','magnifier','download','stitch'],//按钮排列顺序'actual'(实际的图片),'current'(当前显示的图片),'magnifier'(放大镜观察),'gallery'(图集),'search'(搜索原图)
                 additionalFeature: 'open',
                 invertAdditionalFeature: false,
                 listenBg:true,//监听背景图
@@ -12648,7 +13138,7 @@ ImgOps | https://imgops.com/#b#`;
             }
         ];
 
-        const imageReg = /^\s*(https?|ftp):\/\/.*?\/[^\.]*\.(avi|avif|avifs|bmp|gif|gifv|ico|jfif|jpe|jpeg|jpg|jif|jfi|a?png|svgz?|webp|xbm|dib|divx|3gpp|m3u|m4v|mkv|mp4|mpe?g|ogv|webm|flv|flac|m4a|m4b|mpa|mp3|aac|cda|oga|ogg|opus|wma|wav)(&|\?|#|\/?$|\s)/i;
+        const imageReg = /^\s*(https?|ftp):\/\/.*?\/[^\.:：]*\.(avi|avif|avifs|bmp|gif|gifv|ico|jfif|jpe|jpeg|jpg|jif|jfi|a?png|svgz?|webp|xbm|dib|divx|3gpp|m3u|m4v|mkv|mp4|mpe?g|ogv|webm|flv|flac|m4a|m4b|mpa|mp3|aac|cda|oga|ogg|opus|wma|wav)(&|\?|#|\/?$|\s)/i;
 
         const ruleImportHost = ["greasyfork.org", "github.com", "reddit.com"];
         const ruleImportUrlReg = /greasyfork\.org\/.*scripts\/24204(\-[^\/]*)?(\/discussions|\/?$|\/feedback)|github\.com\/hoothin\/UserScripts\/(tree\/master\/Picviewer%20CE%2B|issues|discussions)|\.reddit\.com\/r\/PicviewerCE/i;
@@ -12661,6 +13151,7 @@ ImgOps | https://imgops.com/#b#`;
             gallery:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAMAAADXqc3KAAAAP1BMVEUAAAD///94eHgZGRn39/fz8/POzs6xsbGSkpJ9fX1UVFQpKSnb29vJycmmpqafn5+UlJSNjY0/Pz8hISENDQ2fWpEMAAAAcUlEQVQoz43SWQrEIBRE0Xe7M8/T/tcaNSKCKUh95nCDiIaYYa9zUDQRiiaCalANqkE0n6BuBLArWBTUAsa2/3yqfwYdzAl+GeCWAN9YM7nvo4chgoXmgjP8CdoEvqmA/oCQRHgat2p7YM2gvHb9GMRu7acCGLmlyNoAAAAASUVORK5CYII=',
             search:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAMAAADXqc3KAAAAXVBMVEUAAAD///+MjIwmJibNzc2UlJTd3d2lpaUKCgrT09O/v78YGBjj4+MvLy8PDw/IyMh5eXn5+fn29vby8vLo6OjDw8O7u7u3t7ewsLCcnJx1dXVubm4+Pj43NzdkZGStc/JSAAAA4ElEQVQoz52RWW7DMAxE9bR635fYcXr/Y5aW7TYIGqDI/EjUAzRDUvFGCvWn/gHMOnmfNeYFJLonqnPVM8hrIA3B7of5BXkK47bXWwbe/ACp3OWqwSYnaI73+zStSST6AKYjE/sbQCZkpi0j0HSlUl/gPdwleM8SgSfIRzd8laRkcl0oIihYIkiVqhnl6hgicPRGrMHW0Ej4gXCYt8xiPoIw6TtANL8CVtpanSu1xvARJHYnpxpIq6tzU8D8UKIywHCNZCcpUDuXteDL57HngVMhf1nUQ9uisG47y492/kbfyJQHZ5yu1AMAAAAASUVORK5CYII=',
             download:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAMAAADXqc3KAAAASFBMVEUAAAD///86Ojq8vLxXV1ciIiKcnJympqZjY2MxMTHc3NywsLBDQ0NPT08VFRV5eXn39/fw8PDZ2dnV1dXKysqUlJTl5eUNDQ1EnTQhAAAAtUlEQVQoz33QWRKDIBAE0Gl2AXFP7n/TDKIEk5j+wKp+ZQ0D4SYE+pkDkrMe3rr0ATEYpUkrE+IFouyppJexgRR6IQQAPodlAqeAMyRoByIyjo8DrGpA2Td43YD2FfJHokR2hOsf8uy1v87oZOnrjHorFu7rreoexKLzhiFlqJsPxJL7dcZagWU532oG0ABNzj7y6wpwVAOgJ8AztgyhhTRyM0TsUQ0MuRi3AqaBayp85T/c5AVMKwUv6mnXTQAAAABJRU5ErkJggg==',
+            stitch:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYAgMAAACdGdVrAAAACVBMVEUAAAD///9XV1cawLSAAAAAKUlEQVQI12MIBQMGBwYgYMRBqQawRgAp0QDWEOwUHu349EGNxqsd6kAArN4RJ/MiMK0AAAAASUVORK5CYII=',
             downloadSvgBtn:'<svg class="pv-icon" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg"><title>Download</title><path d="M768 768q0-14.857143-10.857143-25.714286t-25.714286-10.857143-25.714285 10.857143-10.857143 25.714286 10.857143 25.714286 25.714285 10.857143 25.714286-10.857143 10.857143-25.714286z m146.285714 0q0-14.857143-10.857143-25.714286t-25.714285-10.857143-25.714286 10.857143-10.857143 25.714286 10.857143 25.714286 25.714286 10.857143 25.714285-10.857143 10.857143-25.714286z m73.142857-128v182.857143q0 22.857143-16 38.857143t-38.857142 16H91.428571q-22.857143 0-38.857142-16t-16-38.857143v-182.857143q0-22.857143 16-38.857143t38.857142-16h265.714286l77.142857 77.714286q33.142857 32 77.714286 32t77.714286-32l77.714285-77.714286h265.142858q22.857143 0 38.857142 16t16 38.857143z m-185.714285-325.142857q9.714286 23.428571-8 40l-256 256q-10.285714 10.857143-25.714286 10.857143t-25.714286-10.857143L230.285714 354.857143q-17.714286-16.571429-8-40 9.714286-22.285714 33.714286-22.285714h146.285714V36.571429q0-14.857143 10.857143-25.714286t25.714286-10.857143h146.285714q14.857143 0 25.714286 10.857143t10.857143 25.714286v256h146.285714q24 0 33.714286 22.285714z"></path></svg>',
             video:'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDI0IDEwMjQiIHZlcnNpb249IjEuMSI+PHBhdGggZD0iTTUxMiA2NEMyNjUuNiA2NCA2NCAyNjUuNiA2NCA1MTJzMjAxLjYgNDQ4IDQ0OCA0NDggNDQ4LTIwMS42IDQ0OC00NDhTNzU4LjQgNjQgNTEyIDY0ek02OTEuMiA1NDRsLTI1NiAxNTYuOEM0MjguOCA3MDQgNDIyLjQgNzA0IDQxNiA3MDRjLTYuNCAwLTkuNiAwLTE2LTMuMkMzOTAuNCA2OTQuNCAzODQgNjg0LjggMzg0IDY3MkwzODQgMzUyYzAtMTIuOCA2LjQtMjIuNCAxNi0yOC44IDkuNi02LjQgMjIuNC02LjQgMzIgMGwyNTYgMTY2LjRjOS42IDYuNCAxNiAxNiAxNiAyOC44QzcwNCA1MjggNzAwLjggNTQwLjggNjkxLjIgNTQ0eiIgZmlsbD0id2hpdGUiLz48L3N2Zz4=',
             audio:'data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgMTAyNCAxMDI0IiB2ZXJzaW9uPSIxLjEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHBhdGggZD0iTTc2OCA5MzguNjY2NjY3SDI1NmE4NS4zMzMzMzMgODUuMzMzMzMzIDAgMCAxLTg1LjMzMzMzMy04NS4zMzMzMzRWMTcwLjY2NjY2N2E4NS4zMzMzMzMgODUuMzMzMzMzIDAgMCAxIDg1LjMzMzMzMy04NS4zMzMzMzRoNDIuNjY2NjY3djI5OC42NjY2NjdsMTA2LjY2NjY2Ni02NEw1MTIgMzg0Vjg1LjMzMzMzM2gyNTZhODUuMzMzMzMzIDg1LjMzMzMzMyAwIDAgMSA4NS4zMzMzMzMgODUuMzMzMzM0djY4Mi42NjY2NjZhODUuMzMzMzMzIDg1LjMzMzMzMyAwIDAgMS04NS4zMzMzMzMgODUuMzMzMzM0bS0yMTMuMzMzMzMzLTI5OC42NjY2NjdhODUuMzMzMzMzIDg1LjMzMzMzMyAwIDAgMC04NS4zMzMzMzQgODUuMzMzMzMzIDg1LjMzMzMzMyA4NS4zMzMzMzMgMCAwIDAgODUuMzMzMzM0IDg1LjMzMzMzNCA4NS4zMzMzMzMgODUuMzMzMzMzIDAgMCAwIDg1LjMzMzMzMy04NS4zMzMzMzR2LTIxMy4zMzMzMzNoMTI4di04NS4zMzMzMzNoLTE3MC42NjY2Njd2MjI0Ljg1MzMzM2MtMTIuMzczMzMzLTcuMjUzMzMzLTI3LjMwNjY2Ny0xMS41Mi00Mi42NjY2NjYtMTEuNTJ6IiBmaWxsPSJ3aGl0ZSIvPjwvc3ZnPg==',
@@ -12904,20 +13395,88 @@ ImgOps | https://imgops.com/#b#`;
             unsafeWindow.URL.createObjectURL = createObjectURLProxy;
         }
 
-        function downloadImg(url, name, type, errCb) {
-            urlToBlob(url, (blob, ext) => {
-                if(blob){
-                    try {
-                        saveAs(blob, (prefs.saveNameAddTitle ? document.title.replace(/[\*\/:<>\?\\\|]/g, "") + " - " : "") + getRightSaveName(url, name, type, ext));
-                    } catch(e) {
-                        _GM_download(url, name, type);
-                        if (errCb) errCb();
-                    }
-                }else{
-                    _GM_download(url, name, type);
-                    if (errCb) errCb();
+        function getSaveName(url, name, type, data = {}) {
+            const original = getRightSaveName(url, name, type);
+            const img = data.img || null;
+            const pageTitle = data.pageTitle || document.title;
+            const rule = matchedRule && matchedRule.saveName;
+            if (rule != null && rule !== '') {
+                const link = img && img.closest && img.closest('a[href]');
+                const context = {
+                    url: url,
+                    pageUrl: data.pageUrl || location.href,
+                    linkUrl: data.iPASrc || (data.imgPA && data.imgPA.href) || (link && link.href) || '',
+                    img: img,
+                    title: pageTitle,
+                    filename: getRightSaveName(url, '', 0).replace(/\.\w+$/, ''),
+                    description: data.description || name || (img && (img.title || img.alt)) || ''
+                };
+                try {
+                    let custom = typeof rule === 'function' ? rule(context) :
+                        typeof rule === 'string' ? rule.replace(/\{(url|pageUrl|linkUrl|title|filename|description)\}/g, (_, key) => context[key]) : rule;
+                    if (typeof custom !== 'string') throw new TypeError('saveName must return a string');
+                    custom = custom.replace(/[\x00-\x1f"*\/:<>?\\|]/g, '').trim().replace(/[. ]+$/, '').replace(/\.(?:jpe?g|png|gif|webp|avif|bmp|svg|ico|tiff?)$/i, '');
+                    if (custom) return custom.slice(-200) + original.slice(original.lastIndexOf('.'));
+                } catch (e) {
+                    console.warn('Picviewer CE+: invalid saveName rule', e);
                 }
-            });
+            }
+            return (prefs.saveNameAddTitle ? pageTitle.replace(/[\*\/:<>\?\\\|]/g, '') + ' - ' : '') + original;
+        }
+
+        function downloadImg(url, name, type, over, data) {
+            downloadNamedImg(url, getSaveName(url, name, type, data), over);
+        }
+
+        // The name is already resolved; retries and batch downloads must not apply the rule again.
+        function downloadNamedImg(url, name, over) {
+            if (/^blob:/.test(url)) {
+                const blob = getBlob(url);
+                if (blob) {
+                    let ext = blob.type.replace(/.*image\/([\w\-]+).*/, "$1");
+                    if (ext === "none") ext = "png";
+                    try {
+                        saveAs(blob, ext && /^\w{2,5}$/.test(ext) ? name.replace(/\.\w+$/, '') + '.' + ext : name);
+                        over && over();
+                        return;
+                    } catch (e) {
+                        _GM_download(url, name);
+                        over && over();
+                        return;
+                    }
+                }
+            }
+            if(canvas && (/^data:/.test(url) || url.split("/")[2] == document.domain)){
+                urlToBlobWithFetch(url, (blob, ext)=>{
+                    if(!blob){
+                        _GM_download(url, name);
+                        over && over();
+                        return;
+                    }
+                    try {
+                        saveAs(blob, ext && /^\w{2,5}$/.test(ext) ? name.replace(/\.\w+$/, '') + '.' + ext : name);
+                        over && over();
+                    } catch(e) {
+                        _GM_download(url, name);
+                        over && over();
+                    }
+                });
+            } else {
+                urlToBlob(url, (blob, ext) => {
+                    if(blob){
+                        try {
+                            saveAs(blob, ext && /^\w{2,5}$/.test(ext) ? name.replace(/\.\w+$/, '') + '.' + ext : name);
+                            over && over();
+                        } catch(e) {
+                            _GM_download(url, name);
+                            over && over();
+                        }
+                    }else{
+                        _GM_download(url, name);
+                        over && over();
+                    }
+                });
+            }
         }
 
         function getBlob(url) {
@@ -13406,6 +13965,7 @@ ImgOps | https://imgops.com/#b#`;
 
 
 
+            var errorList = {}, errorBlobList = {};
             var imgReady=function(img,opts){
 
                 if(/NodeList|HTMLCollection/.test(Object.prototype.toString.call(img))  || Array.isArray(img)){
@@ -13492,6 +14052,9 @@ ImgOps | https://imgops.com/#b#`;
                         }break;
                         case 'error':{
                             removeListener();
+                            iRReadyFn = iRReadyFn.filter(function(item) {
+                                return item !== readyHandler
+                            });
                             if(error){
                                 error.call(img,e);
                             };
@@ -13551,6 +14114,37 @@ ImgOps | https://imgops.com/#b#`;
 
                 function errorHandler(e){
                     if(aborted)return;
+
+                    if (!errorBlobList[img.src] && !/^blob:/.test(img.src)) {
+                        errorList[img.src]=true;
+                        let orgSrc = img.src;
+                        _GM_xmlhttpRequest({
+                            method: 'GET',
+                            url: img.src,
+                            responseType: 'blob',
+                            onload: function(response) {
+                                const blobUrl = URL.createObjectURL(response.response);
+                                const releaseBlob = () => URL.revokeObjectURL(blobUrl);
+                                window.addEventListener('beforeunload', releaseBlob);
+
+                                img.src = blobUrl;
+                                setTimeout(() => {
+                                    if (aborted) return;
+                                    if (typeof img.width == 'number' && img.width && img.height) {
+                                    } else {
+                                        errorBlobList[orgSrc] = true;
+                                    }
+                                }, 0);
+                            },
+                            onerror: function() {
+                                if (aborted) return;
+                                errorBlobList[orgSrc] = true;
+                                go('error',e);
+                            }
+                        });
+                        return;
+                    }
+
                     go('error',e);
                 };
 
@@ -13571,6 +14165,7 @@ ImgOps | https://imgops.com/#b#`;
                             });
                         },0);
                     }else{//这不是图片.opera会识别错误.
+                        errorList[img.src]=true;
                         setTimeout(function(){
                             if(aborted)return;
                             go('error',{
@@ -13601,6 +14196,12 @@ ImgOps | https://imgops.com/#b#`;
                         iRInterval=setInterval(checkReady,66);
                     };
                 };
+                if (errorList[img.src]) {
+                    go('error',{
+                        type:'error',
+                        target:img,
+                    });
+                }
 
                 return ret;
             };
@@ -13723,11 +14324,12 @@ ImgOps | https://imgops.com/#b#`;
                 this.gallery=container;
                 container.className='pv-gallery-container';
                 container.tabIndex=1;//为了获取焦点，来截获键盘事件
-                container.innerHTML=createHTML(
+                setHTML(container,
                     '<span class="pv-gallery-head">'+
                     '<span class="pv-gallery-head-float-left">'+
                     '<span title="'+i18n("picInfo")+'" class="pv-gallery-head-left-img-info">'+
                     '<span class="pv-gallery-head-left-img-info-resolution" title="'+i18n("resolution")+'">0 x 0</span>'+
+                    '<span class="pv-gallery-head-left-img-info-size" title="Size"></span>'+
                     '<span class="pv-gallery-head-left-img-info-count" title="'+i18n("picNum")+'">（1 / 1）</span>'+
                     '<span class="pv-gallery-head-left-img-info-scaling" title="'+i18n("scaleRatio")+'">（100%）</span>'+
                     '<span class="pv-gallery-vertical-align-helper"></span>'+
@@ -14071,7 +14673,7 @@ ImgOps | https://imgops.com/#b#`;
 
                 var maximizeTrigger=document.createElement('span');
                 this.maximizeTrigger=maximizeTrigger;
-                maximizeTrigger.innerHTML=createHTML('-'+i18n("returnToGallery")+'-<span class="pv-gallery-maximize-trigger-close" title="'+i18n("closeGallery")+'"></span>');
+                setHTML(maximizeTrigger, '-'+i18n("returnToGallery")+'-<span class="pv-gallery-maximize-trigger-close" title="'+i18n("closeGallery")+'"></span>');
                 maximizeTrigger.className='pv-gallery-maximize-trigger';
 
                 getBody(document).appendChild(maximizeTrigger);
@@ -14114,6 +14716,7 @@ ImgOps | https://imgops.com/#b#`;
                     'head-left-img-info',
                     'head-left-img-info-description',
                     'head-left-img-info-resolution',
+                    'head-left-img-info-size',
                     'head-left-img-info-count',
                     'head-left-img-info-scaling',
 
@@ -14301,7 +14904,7 @@ ImgOps | https://imgops.com/#b#`;
                         '<label for="pv-gallery-head-command-drop-list-item-category-'+i+'">'+imgStatistics_i.name+'</label>'+
                         '</span>';
                 };
-                eleMaps['head-command-drop-list-category'].innerHTML=createHTML(typeMark);
+                setHTML(eleMaps['head-command-drop-list-category'], typeMark);
 
 
                 //收藏相关
@@ -14407,7 +15010,7 @@ ImgOps | https://imgops.com/#b#`;
                                 '<span class="pv-gallery-sidebar-thumb-loading" title="'+i18n("loading")+'......"></span>'+
                                 '</span>';
                         };
-                        container.innerHTML=createHTML(spanMark);
+                        setHTML(container, spanMark);
                         eleMaps['sidebar-thumbnails-container'].appendChild(container);
 
 
@@ -14641,17 +15244,15 @@ ImgOps | https://imgops.com/#b#`;
                 }
 
                 eleMaps['head-command-drop-list-others'].querySelector('input[data-command="scrollToEndAndReload"]').checked = prefs.gallery.scrollEndAndLoad;
-                let srcSplit, downloading=false, saveParams;
+                let downloading=false, saveParams;
                 async function getSaveParams() {
                     let nodes = self.eleMaps['sidebar-thumbnails-container'].querySelectorAll('.pv-gallery-sidebar-thumb-container[data-src]:not(.ignore)');
-                    let saveParams = [],saveIndex=0;
+                    let saveParams = [];
                     for (const node of nodes) {
                         if (unsafeWindow.getComputedStyle(node).display !== "none") {
-                            saveIndex++;
-
                             let xhr = dataset(node, 'xhr') !== 'stop' && self.getPropBySpanMark(node, "xhr");
                             if (xhr) {
-                                self.showTips("Sending request...");
+                                self.showTips("Sending request...", 3000);
                                 await new Promise(resolve => {
                                     setTimeout(() => {
                                         let xhrError = function() {
@@ -14679,22 +15280,14 @@ ImgOps | https://imgops.com/#b#`;
                             }
 
 
-                            if (node.dataset.src.indexOf('data') === 0) srcSplit = "";
-                            else {
-                                srcSplit = node.dataset.src || '';
-                            }
                             let title = node.title.indexOf('\n') !== -1 ? node.title.split('\n')[0] : node.title;
                             title = title.indexOf('http') === 0 || title.indexOf('data') === 0 ? '' : title;
-                            title = getRightSaveName(srcSplit, title, prefs.saveName);
-                            let picName = (saveIndex < 10 ? "00" + saveIndex : (saveIndex < 100 ? "0" + saveIndex : saveIndex)) + (title ? "-" + title : ""), hostArr = location.host.split(".");
-                            let host = hostArr[hostArr.length-2];
-                            saveParams.push([node.dataset.src, picName]);
-                            if (node.dataset.srcs && node.dataset.srcs != node.dataset.src) {
-                                node.dataset.srcs.split(",").forEach(src => {
-                                    saveParams.push([src, picName]);
-                                });
-                            }
-                            //saveAs(node.dataset.src, location.host+"-"+srcSplit[srcSplit.length-1]);
+                            const data = self.getPropBySpanMark(node);
+                            const srcs = new Set([node.dataset.src].concat(node.dataset.srcs ? node.dataset.srcs.split(",") : []));
+                            srcs.forEach(src => {
+                                const picName = String(saveParams.length + 1).padStart(3, '0') + '-' + getSaveName(src, title, prefs.saveName, data);
+                                saveParams.push([src, picName]);
+                            });
                         }
                     }
                     return saveParams;
@@ -14895,19 +15488,19 @@ ImgOps | https://imgops.com/#b#`;
                                 imgReady(self.src, {
                                     ready:function() {
                                         self.img.style.display = "none";
-                                        fiddleWindow = new ImgWindowC(this);
+                                        fiddleWindow = new ImgWindowC(this, {...self.getPropBySpanMark(self.selected), src: this.src});
                                         let targetSrc = self.src;
                                         fiddleWindow.imgWindow.addEventListener("pv-removeImgWindow", e => {
                                             if (self.img.style.display === "none") {
                                                 self.img.style.display = "";
                                             }
                                         });
-                                    },
+                                    }
                                 });
                             } else {
                                 let target = self.img;
                                 let classNameBak = target.className;
-                                fiddleWindow = new ImgWindowC(target);
+                                fiddleWindow = new ImgWindowC(target, {...self.getPropBySpanMark(self.selected), src: target.src});
                                 self.img = null;
                                 let targetSrc = self.src;
                                 fiddleWindow.imgWindow.addEventListener("pv-removeImgWindow", e => {
@@ -14970,7 +15563,7 @@ ImgOps | https://imgops.com/#b#`;
                         padding-left:24px;">'+shareItem.name+'</span>');
                 };
 
-                eleMaps['head-command-drop-list-share'].innerHTML=createHTML(shareMark);
+                setHTML(eleMaps['head-command-drop-list-share'], shareMark);
 
                 //分享下拉列表的点击处理
                 eleMaps['head-command-drop-list-share'].addEventListener('click',function(e){
@@ -15009,7 +15602,7 @@ ImgOps | https://imgops.com/#b#`;
                     if(ruleArr.length==2){
                         var item=document.createElement('span');
                         item.className="pv-gallery-head-command-drop-list-item";
-                        item.innerHTML=createHTML(ruleArr[0]);
+                        setHTML(item, ruleArr[0]);
                         item.addEventListener('click',function(e){
                             let url=encodeURIComponent(self.src);
                             let urlb=self.src.replace(/https?:\/\//i,"");
@@ -15263,7 +15856,7 @@ ImgOps | https://imgops.com/#b#`;
                     if (self.img === null || self.img.style.display === 'none') return;
                     if (/^video$/i.test(target.nodeName)) {
                         let classNameBak = target.className;
-                        let fiddleWindow = new ImgWindowC(target);
+                        let fiddleWindow = new ImgWindowC(target, {...self.getPropBySpanMark(self.selected), src: target.src});
                         self.img = null;
                         fiddleWindow.imgWindow.addEventListener("pv-removeImgWindow", e => {
                             if (self.img == null) {
@@ -15279,7 +15872,7 @@ ImgOps | https://imgops.com/#b#`;
                     }
 
                     let listenRemove = (img) => {
-                        var fiddleWindow = new ImgWindowC(img);
+                        var fiddleWindow = new ImgWindowC(img, {...self.getPropBySpanMark(self.selected), src: img.src});
                         fiddleWindow.imgWindow.addEventListener("pv-removeImgWindow", e => {
                             if (self.img.style.display === 'none') {
                                 self.img.style.display = "";
@@ -15423,7 +16016,7 @@ ImgOps | https://imgops.com/#b#`;
                                 if(textSpan.innerHTML==i18n("loading")){
                                     return;
                                 }
-                                textSpan.innerHTML=createHTML(i18n("loading"));
+                                setHTML(textSpan, i18n("loading"));
                                 self.completePages=[];
                                 self.pageAllReady=false;
                                 self.pageAction(true, true);
@@ -15481,6 +16074,7 @@ ImgOps | https://imgops.com/#b#`;
                         saveIndex++;
 
                         if (conItem.dataset.xhr) {
+                            self.showTips("Sending request...", 3000);
                             await new Promise((resolve) => {
                                 let getxhroverHandler = e => {
                                     conItem.removeEventListener('getxhrover', getxhroverHandler);
@@ -15495,13 +16089,8 @@ ImgOps | https://imgops.com/#b#`;
                         let title=node.nextElementSibling.title;
                         title = title.indexOf('\n') !== -1 ? title.split('\n')[0] : title;
                         title = title.indexOf('http') === 0 || title.indexOf('data') === 0 ? '' : title;
-                        let srcSplit;
-                        if (imgSrc.indexOf('data') === 0) srcSplit = "";
-                        else {
-                            srcSplit=imgSrc || '';
-                        }
-                        title = getRightSaveName(srcSplit, title, prefs.saveName);
-                        var picName = (saveIndex < 10 ? "00" + saveIndex : (saveIndex < 100 ? "0" + saveIndex : saveIndex)) + (!title || title == document.title ? "" : "-" + title);
+                        title = getSaveName(imgSrc, title, prefs.saveName, self.getPropBySpanMark(conItem._spanMark));
+                        var picName = String(saveIndex).padStart(3, '0') + '-' + title;
                         saveParams.push([imgSrc, picName]);
                     }
                     self.batchDownload(saveParams, ()=>{
@@ -15553,10 +16142,10 @@ ImgOps | https://imgops.com/#b#`;
                     }else if(eleMaps['head-command-nextPage'].contains(target)){
                         var textSpan=eleMaps['head-command-nextPage'].querySelector("span");
                         if(textSpan.innerHTML==i18n("loading")){
-                            textSpan.innerHTML=createHTML(i18n("loadAll"));
+                            setHTML(textSpan, i18n("loadAll"));
                             return;
                         }
-                        textSpan.innerHTML=createHTML(i18n("loading"));
+                        setHTML(textSpan, i18n("loading"));
                         self.completePages=[];
                         self.pageAllReady=false;
                         self.pageAction(true);
@@ -15758,9 +16347,10 @@ ImgOps | https://imgops.com/#b#`;
                     var len = saveParams.length;
                     function downloadOne(imgSrc, imgName, over){
                         let crosHandler = imgSrc => {
-                            urlToBlob(imgSrc, blob=>{
+                            urlToBlob(imgSrc, (blob, ext)=>{
                                 if (blob && blob.size>58) {
                                     let fileName = imgName.replace(/\//g, "");
+                                    if (ext) fileName = fileName.replace(/\.\w+$/, "") + "." + ext;
                                     zip.file(fileName, blob);
                                 } else console.debug("error: "+imgSrc);
                                 downloaded++;
@@ -15778,13 +16368,15 @@ ImgOps | https://imgops.com/#b#`;
                             });
                         }
                         if(canvas && (/^data:/.test(imgSrc) || imgSrc.split("/")[2] == document.domain)){
-                            urlToBlobWithFetch(imgSrc, blob=>{
+                            urlToBlobWithFetch(imgSrc, (blob, ext)=>{
                                 if(!blob){
                                     crosHandler(imgSrc);
                                     return;
                                 }
                                 self.showTips("Downloading "+(downloaded+1)+"/"+len, 1000000);
-                                zip.file(imgName.replace(/^data:.*/, "img").replace(/\//g,""), blob);
+                                let fileName = imgName.replace(/^data:.*/, "img").replace(/\//g,"");
+                                if (ext) fileName = fileName.replace(/\.\w+$/, "") + "." + ext;
+                                zip.file(fileName, blob);
                                 downloaded++;
                                 over && over();
                                 if(downloaded == len){
@@ -15810,10 +16402,14 @@ ImgOps | https://imgops.com/#b#`;
                             }, prefs.gallery.downloadGap);
                         };
                         let threadNum = 10;
+                        if (prefs.gallery.downloadGap > 500) {
+                            threadNum = 1;
+                        } else if (prefs.gallery.downloadGap > 100) {
+                            threadNum = 5;
+                        }
                         let downIntv = setInterval(() => {
-                            if (threadNum-- === 0) {
+                            if (--threadNum === 0) {
                                 clearInterval(downIntv);
-                                return;
                             }
                             let saveParam = saveParams && saveParams.shift();
                             if (!saveParam) clearInterval(downIntv);
@@ -15826,12 +16422,18 @@ ImgOps | https://imgops.com/#b#`;
                     }
                     return;
                 }
-
-                let download5Times=function(){
-                    for(let i=0;i<5;i++){
+                let threadNum = 10;
+                if (prefs.gallery.downloadGap > 500) {
+                    threadNum = 1;
+                } else if (prefs.gallery.downloadGap > 100) {
+                    threadNum = 5;
+                }
+                let downloadMulTimes=function(){
+                    self.showTips("Downloading...", 3000);
+                    for(let i=0;i<threadNum;i++){
                         let saveParam=saveParams.shift();
                         if(saveParam){
-                            downloadImg(saveParam[0], saveParam[1], prefs.saveName);
+                            downloadNamedImg(saveParam[0], saveParam[1]);
                         }else{
                             callback();
                             break;
@@ -15839,11 +16441,11 @@ ImgOps | https://imgops.com/#b#`;
                     }
                     if(saveParams.length>0){
                         setTimeout(()=>{
-                            download5Times();
-                        },1000);
+                            downloadMulTimes();
+                        },prefs.gallery.downloadGap);
                     }
                 };
-                download5Times();
+                downloadMulTimes();
             },
             changeMinView:function(){
                 var sizeInputH=this.sizeInputH;
@@ -15851,9 +16453,9 @@ ImgOps | https://imgops.com/#b#`;
                 var sizeInputHSpan=this.gallery.querySelector("#minsizeHSpan");
                 var sizeInputWSpan=this.gallery.querySelector("#minsizeWSpan");
                 sizeInputH.title="min height: "+sizeInputH.value+"px";
-                sizeInputHSpan.innerHTML=createHTML("H: "+Math.floor(sizeInputH.value)+"px");
+                setHTML(sizeInputHSpan, "H: "+Math.floor(sizeInputH.value)+"px");
                 sizeInputW.title="min width: "+sizeInputW.value+"px";
-                sizeInputWSpan.innerHTML=createHTML("W: "+Math.floor(sizeInputW.value)+"px");
+                setHTML(sizeInputWSpan, "W: "+Math.floor(sizeInputW.value)+"px");
                 clearTimeout(this.saveDefaultSize);
                 var self=this;
                 this.saveDefaultSize = setTimeout(() => {
@@ -15898,12 +16500,12 @@ ImgOps | https://imgops.com/#b#`;
                     sizeInputH.max=maxSizeH;
                     sizeInputH.min=minSizeH;
                     sizeInputH.title="min height: "+sizeInputH.value+"px";
-                    sizeInputHSpan.innerHTML=createHTML("H: "+Math.floor(sizeInputH.value)+"px");
+                    setHTML(sizeInputHSpan, "H: "+Math.floor(sizeInputH.value)+"px");
 
                     sizeInputW.max=maxSizeW;
                     sizeInputW.min=minSizeW;
                     sizeInputW.title="min width: "+sizeInputW.value+"px";
-                    sizeInputWSpan.innerHTML=createHTML("W: "+Math.floor(sizeInputW.value)+"px");
+                    setHTML(sizeInputWSpan, "W: "+Math.floor(sizeInputW.value)+"px");
                     this.bricksInstance.pack();
                 }else{
                     this.data.forEach(function(item) {
@@ -15970,11 +16572,11 @@ ImgOps | https://imgops.com/#b#`;
                 }
                 sizeInputH.title="min height: "+sizeInputH.value+"px";
                 var sizeInputHSpan=this.gallery.querySelector("#minsizeHSpan");
-                sizeInputHSpan.innerHTML=createHTML("H: "+Math.floor(sizeInputH.value)+"px");
+                setHTML(sizeInputHSpan, "H: "+Math.floor(sizeInputH.value)+"px");
 
                 sizeInputW.title="min width: "+sizeInputW.value+"px";
                 var sizeInputWSpan=this.gallery.querySelector("#minsizeWSpan");
-                sizeInputWSpan.innerHTML=createHTML("W: "+Math.floor(sizeInputW.value)+"px");
+                setHTML(sizeInputWSpan, "W: "+Math.floor(sizeInputW.value)+"px");
                 self.loadThumb();
             },
             initToggleBar: function() {  // 是否显示切换 sidebar 按钮
@@ -16040,11 +16642,11 @@ ImgOps | https://imgops.com/#b#`;
                 while (maximizeContainer.firstChild) {
                     maximizeContainer.removeChild(maximizeContainer.firstChild);
                 }
-                viewmoreBar.innerHTML = createHTML('✚');
+                setHTML(viewmoreBar, '✚');
                 viewmoreBar.parentNode.classList.remove("showmore");
                 //viewmoreBar.parentNode.style.backgroundColor = "#000000";
 
-                toggleBarContent.innerHTML = createHTML('▼');
+                setHTML(toggleBarContent, '▼');
                 //this.changeSizeInputReset();
             },
             selectViewmore: function(imgSpan, src) {
@@ -16058,14 +16660,34 @@ ImgOps | https://imgops.com/#b#`;
                 var maximizeContainer = this.eleMaps['maximize-container'];
                 var dlSpan=document.createElement('p');
                 dlSpan.className="pv-bottom-banner";
-                dlSpan.innerHTML=createHTML(prefs.icons.downloadSvgBtn+' '+i18n("download"));
+                setHTML(dlSpan, prefs.icons.downloadSvgBtn+' '+i18n("download"));
                 dlSpan.src=curNode.dataset.src;
                 dlSpan.title=curNode.title||document.title;
                 dlSpan.onclick=clickCb;
                 var topP=document.createElement('p');
                 topP.className="pv-top-banner";
-                topP.innerHTML=createHTML(img.naturalWidth+' x '+img.naturalHeight);
+                var baseTextGetter = () => (img.naturalWidth + ' x ' + img.naturalHeight);
+                var baseText = baseTextGetter();
+                topP.textContent = baseText;
+                updateViewmoreSizeLabel(topP, baseText, curNode.dataset.src, 'local-only', baseTextGetter);
                 topP.title=dlSpan.title;
+                let hoverTimer = null;
+                let autoFetched = false;
+                let onEnter = () => {
+                    if (autoFetched || topP.textContent.indexOf("|") !== -1) return;
+                    hoverTimer = setTimeout(() => {
+                        autoFetched = true;
+                        scheduleViewmoreAutoSize(topP, baseText, curNode.dataset.src, baseTextGetter);
+                    }, 1000);
+                };
+                let onLeave = () => {
+                    if (hoverTimer) {
+                        clearTimeout(hoverTimer);
+                        hoverTimer = null;
+                    }
+                };
+                imgSpan.addEventListener("mouseenter", onEnter, true);
+                imgSpan.addEventListener("mouseleave", onLeave, true);
                 var checkBox=document.createElement('input');
                 checkBox.type="checkbox";
                 let self=this;
@@ -16099,9 +16721,10 @@ ImgOps | https://imgops.com/#b#`;
                     var nodeStyle = unsafeWindow.getComputedStyle(node);
                     let curNode = node;
                     let imgSpan = document.createElement('span');
+                    imgSpan._spanMark = node;
                     if (nodeStyle.display == "none") imgSpan.style.display = "none";
                     let popupImgWin = (i) => {
-                        let imgwin=new ImgWindowC(i);
+                        let imgwin=new ImgWindowC(i, {...self.getPropBySpanMark(curNode), src: i.src});
                         if(prefs.imgWindow.overlayer.shown){
                             imgwin.blur(true);
                             self.curImgWin=imgwin;
@@ -16121,7 +16744,7 @@ ImgOps | https://imgops.com/#b#`;
                                             self.curImgWin.remove();
                                             let curImgEle=document.createElement("img");
                                             curImgEle.src=imgNode.dataset.src||imgNode.src;
-                                            let imgwin=new ImgWindowC(curImgEle);
+                                            let imgwin=new ImgWindowC(curImgEle, {...self.getPropBySpanMark(targetImgSpan._spanMark), src: curImgEle.src});
                                             imgwin.blur(true);
                                             self.curImgWin=imgwin;
                                             self.selectViewmore(targetImgSpan, imgNode.src);
@@ -16155,7 +16778,7 @@ ImgOps | https://imgops.com/#b#`;
                             innerHTML = '<img data-src="' + dataset(node, 'src') + '" src="' + thumbSrc + '" />';
                             break;
                     }
-                    imgSpan.innerHTML = createHTML(innerHTML);
+                    setHTML(imgSpan, innerHTML);
                     let img=imgSpan.querySelector("img,video");
                     let xhr = dataset(node, 'xhr') !== 'stop' && self.getPropBySpanMark(node, "xhr");
                     let getXhr = async () => {
@@ -16195,10 +16818,14 @@ ImgOps | https://imgops.com/#b#`;
                         imgSpan.addEventListener('getxhr', getXhrHandler);
                     }
                     imgSpan.addEventListener("click", async function(e) {
+                        if (maximizeContainer.classList.contains("checked")) {
+                            imgSpan.querySelector("input").click();
+                            return;
+                        }
                         e.preventDefault();
                         self.selectViewmore(imgSpan, curNode.dataset.src);
                         let loadError = e => {
-                            if (/^blob:/.test(media.src)) {
+                            if (/^blob:/.test(dataset(node, 'src'))) {
                                 let i = document.createElement("img");
                                 i.src = curNode.dataset.thumbSrc;
                                 curNode.dataset.src = curNode.dataset.thumbSrc;
@@ -16209,13 +16836,19 @@ ImgOps | https://imgops.com/#b#`;
                                     url: dataset(node, 'src'),
                                     responseType: 'blob',
                                     onload: function(response) {
-                                        const blobUrl = URL.createObjectURL(response.response);
                                         let i = document.createElement("img");
-                                        i.src = blobUrl;
-                                        curNode.dataset.src = curNode.dataset.thumbSrc;
-                                        popupImgWin(i);
-                                        const releaseBlob = () => URL.revokeObjectURL(blobUrl);
-                                        window.addEventListener('beforeunload', releaseBlob);
+                                        if (response.response.type !== "text/html" && response.response.size > 1000) {
+                                            const blobUrl = URL.createObjectURL(response.response);
+                                            i.src = blobUrl;
+                                            curNode.dataset.src = curNode.dataset.thumbSrc;
+                                            popupImgWin(i);
+                                            const releaseBlob = () => URL.revokeObjectURL(blobUrl);
+                                            window.addEventListener('beforeunload', releaseBlob);
+                                        } else {
+                                            i.src = curNode.dataset.thumbSrc;
+                                            curNode.dataset.src = curNode.dataset.thumbSrc;
+                                            popupImgWin(i);
+                                        }
                                     },
                                     onerror: function() {
                                         let i = document.createElement("img");
@@ -16282,43 +16915,15 @@ ImgOps | https://imgops.com/#b#`;
                                         popupImgWin(this);
                                     },
                                     error:function(e){
-                                        if (/^blob:/.test(imgSrc)) {
-                                            self.showTips("");
-                                            loadError();
-                                        } else if (mode == "image" || mode == "") {
-                                            _GM_xmlhttpRequest({
-                                                method: 'GET',
-                                                url: imgSrc,
-                                                responseType: 'blob',
-                                                onload: function(response) {
-                                                    if (response.response && response.response.type == "text/html") {
-                                                        self.showTips("");
-                                                        loadError();
-                                                        return;
-                                                    }
-                                                    const blobUrl = URL.createObjectURL(response.response);
-                                                    self.showTips("");
-                                                    let img = document.createElement("img");
-                                                    popupImgWin(img);
-                                                    const releaseBlob = () => URL.revokeObjectURL(blobUrl);
-                                                    window.addEventListener('beforeunload', releaseBlob);
-                                                },
-                                                onerror: function() {
-                                                    self.showTips("");
-                                                    loadError();
-                                                }
-                                            });
-                                        } else {
-                                            self.showTips("");
-                                            loadError();
-                                        }
+                                        self.showTips("");
+                                        loadError();
                                     }
                                 });
                             }
                         };
                         let xhr = dataset(node, 'xhr') !== 'stop' && self.getPropBySpanMark(node, "xhr");
                         if (xhr) {
-                            self.showTips("Sending request...");
+                            self.showTips("Sending request...", 3000);
                             let imgSrc = await getXhr();
                             if (imgSrc) {
                                 loadImg();
@@ -16336,7 +16941,7 @@ ImgOps | https://imgops.com/#b#`;
                     let defaultDl=()=>{
                         self.addDlSpan(img, imgSpan, curNode, e=>{
                             e.stopPropagation();
-                            downloadImg(curNode.dataset.src, curNode.title, prefs.saveName);
+                            downloadImg(curNode.dataset.src, curNode.title, prefs.saveName, null, self.getPropBySpanMark(curNode));
                             return true;
                         });
                     };
@@ -16350,7 +16955,7 @@ ImgOps | https://imgops.com/#b#`;
                                 if(img.width>=88 && img.height>=88){
                                     self.addDlSpan(img, imgSpan, curNode, e=>{
                                         e.stopPropagation();
-                                        downloadImg(curNode.dataset.src, curNode.title, prefs.saveName);
+                                        downloadImg(curNode.dataset.src, curNode.title, prefs.saveName, null, self.getPropBySpanMark(curNode));
                                         return true;
                                     });
                                 }
@@ -16395,8 +17000,8 @@ ImgOps | https://imgops.com/#b#`;
                     imgPre.style.visibility = imgNext.style.visibility = toggleBar.style.visibility = sidebarContainer.style.visibility = 'hidden';
                     imgCon.style['border' + capitalize(sidebarPosition)] = '0';
                     toggleBar.style[sidebarPosition] = '0';
-                    maximizeContainer.innerHTML = createHTML("");
-                    viewmoreBar.innerHTML = createHTML('✖');
+                    setHTML(maximizeContainer, "");
+                    setHTML(viewmoreBar, '✖');
                     viewmoreBar.parentNode.classList.add("showmore");//.backgroundColor = "#2a2a2a";
 
                     var nodes = this.eleMaps['sidebar-thumbnails-container'].querySelectorAll('.pv-gallery-sidebar-thumb-container[data-src]:not(.ignore)');
@@ -16431,7 +17036,7 @@ ImgOps | https://imgops.com/#b#`;
                 }else{
                     this.gallery.classList.add("pv-gallery-sidebar-toggle-hide");
                 }
-                this.eleMaps['sidebar-toggle-content'].innerHTML = createHTML(isHidden ? '▼' : '▲');
+                setHTML(this.eleMaps['sidebar-toggle-content'], isHidden ? '▼' : '▲');
                 this.eleMaps['sidebar-viewmore'].style.visibility = isHidden ? 'visible' : 'hidden';
             },
             initZoom: function() {  // 如果有放大，则把图片及 sidebar 部分缩放比率改为 1
@@ -16744,42 +17349,9 @@ ImgOps | https://imgops.com/#b#`;
 
                         if(e.type=='error'){
                             if (loadingIndicator && loadingIndicator.style) loadingIndicator.style.display='';
-                            if (/^blob:/.test(src)) {
-                                self.errorSpan=ele;
-                                if(preImgR)preImgR.abort();
-                                self.loadImg(img, ele,true);
-                            } else {
-                                _GM_xmlhttpRequest({
-                                    method: 'GET',
-                                    url: src,
-                                    responseType: 'blob',
-                                    onload: function(response) {
-                                        if (response.response && response.response.type == "text/html") {
-                                            self.errorSpan=ele;
-                                            if(preImgR)preImgR.abort();
-                                            self.loadImg(img, ele, true);
-                                            return;
-                                        }
-                                        const blobUrl = URL.createObjectURL(response.response);
-                                        self.slideShow.run('loadEnd');
-                                        let img = document.createElement("img");
-                                        img.src = blobUrl;
-                                        imgReady(blobUrl, {
-                                            ready:function(){
-                                                self.loadImg(img, ele, false);
-                                                self.slideShow.run('loadEnd');
-                                            }
-                                        });
-                                        const releaseBlob = () => URL.revokeObjectURL(blobUrl);
-                                        window.addEventListener('beforeunload', releaseBlob);
-                                    },
-                                    onerror: function() {
-                                        self.errorSpan=ele;
-                                        if(preImgR)preImgR.abort();
-                                        self.loadImg(img, ele, true);
-                                    }
-                                });
-                            }
+                            self.errorSpan=ele;
+                            if(preImgR)preImgR.abort();
+                            self.loadImg(img, ele,true);
                         };
 
                         self.slideShow.run('loadEnd');
@@ -16832,6 +17404,7 @@ ImgOps | https://imgops.com/#b#`;
                 this.imgNaturalSize=imgNaturalSize;
 
                 this.eleMaps['head-left-img-info-resolution'].textContent=imgNaturalSize.w + ' x ' + imgNaturalSize.h;
+                updateGalleryHeaderSize(this, img, 'auto');
                 var thumbnails=this.eleMaps['sidebar-thumbnails-container'].childNodes,i=0;
                 thumbnails=Array.prototype.slice.call(thumbnails).filter(function(thumbnail){
                     if(thumbnail.style.display=="none"){
@@ -16869,6 +17442,7 @@ ImgOps | https://imgops.com/#b#`;
                         this.imgError=true;
                         this.img.style.display='none';
                         this.eleMaps['img_broken'].style.display='inline-block';
+                        this.eleMaps['head-left-img-info-size'].textContent='';
                         dataset(relatedThumb,'naturalSize',JSON.stringify({w: 0, h: 0}));
                     }else{
                         var srcs=dataset(relatedThumb, 'srcs');
@@ -16881,6 +17455,7 @@ ImgOps | https://imgops.com/#b#`;
 
                             self.imgNaturalSize=imgNaturalSize;
                             self.eleMaps['head-left-img-info-resolution'].textContent=imgNaturalSize.w + ' x ' + imgNaturalSize.h;
+                            updateGalleryHeaderSize(self, this, 'auto');
                             dataset(relatedThumb,'naturalSize',JSON.stringify(imgNaturalSize));
                             let key = imgNaturalSize.w + "x" + imgNaturalSize.h;
                             self.sizeMap[key] = (self.sizeMap[key] || 0) + 1;
@@ -17150,7 +17725,7 @@ ImgOps | https://imgops.com/#b#`;
                 if (!src) return;
                 for (let i = 0; i < this.data.length; i++) {
                     if (this.data[i].src == src) {
-                        return this.data[i][key];
+                        return key ? this.data[i][key] : this.data[i];
                     }
                 }
                 return;
@@ -17179,18 +17754,18 @@ ImgOps | https://imgops.com/#b#`;
                             var sizeInputWSpan=this.gallery.querySelector("#minsizeWSpan");
                             sizeInputW.value=selectData.sizeW;
                             sizeInputW.title="min width: "+sizeInputW.value+"px";
-                            sizeInputWSpan.innerHTML=createHTML("W: "+Math.floor(sizeInputW.value)+"px");
+                            setHTML(sizeInputWSpan, "W: "+Math.floor(sizeInputW.value)+"px");
                         }
                         if(selectData.sizeH<sizeInputH.value){
                             var sizeInputHSpan=this.gallery.querySelector("#minsizeHSpan");
                             sizeInputH.value=selectData.sizeH;
                             sizeInputH.title="min height: "+sizeInputH.value+"px";
-                            sizeInputHSpan.innerHTML=createHTML("H: "+Math.floor(sizeInputH.value)+"px");
+                            setHTML(sizeInputHSpan, "H: "+Math.floor(sizeInputH.value)+"px");
                         }
                     }
-                    thumbnails.innerHTML = createHTML("");
+                    setHTML(thumbnails, "");
                     this._dataCache = {};
-                    this.eleMaps['maximize-container'].innerHTML = createHTML("");
+                    setHTML(this.eleMaps['maximize-container'], "");
                 }
                 var self = this;
                 var createSpanMark = item => {
@@ -17227,7 +17802,7 @@ ImgOps | https://imgops.com/#b#`;
                             }
                             let itemSrc = item.src.replace(/^blob:.*/, "").replace(/^(data[^;]+).*/, "$1...");
                             spanMark.title = title + (itemSrc.length > 150 ? itemSrc.slice(0, 110) + " ... " + itemSrc.slice(-30) : itemSrc);
-                            spanMark.innerHTML=createHTML('<span class="pv-gallery-vertical-align-helper"></span>' +
+                            setHTML(spanMark, '<span class="pv-gallery-vertical-align-helper"></span>' +
                                 '<span class="pv-gallery-sidebar-thumb-loading" title="'+i18n("loading")+'......"></span>');
                             spanMark.addEventListener('contextmenu', function(e) {
                                 e.preventDefault();
@@ -17414,8 +17989,9 @@ ImgOps | https://imgops.com/#b#`;
                 //读取错误的图片占位符
                 this.eleMaps['img_broken'].style.display='';
                 //清空dom
-                this.eleMaps['sidebar-thumbnails-container'].innerHTML=createHTML('');
+                setHTML(this.eleMaps['sidebar-thumbnails-container'], '');
                 this.eleMaps['head-left-img-info-resolution'].textContent='0 x 0';
+                this.eleMaps['head-left-img-info-size'].textContent='';
                 this.eleMaps['head-left-img-info-count'].textContent='（1 / 1）';
                 this.eleMaps['head-left-img-info-scaling'].textContent='（100%）';
                 //隐藏滚动条
@@ -17501,15 +18077,16 @@ ImgOps | https://imgops.com/#b#`;
                     case prefs.floatBar.keys.actual:
                     case prefs.floatBar.keys.current:
                         if (e.shiftKey) return;
+                        const data = this.getPropBySpanMark(this.selected);
                         imgReady(this.src,{
                             ready:function(){
-                                new ImgWindowC(this);
+                                new ImgWindowC(this, {...data, src: this.src});
                             },
                         });
                         break;
                     case prefs.floatBar.keys.download:
                         if (e.shiftKey) return;
-                        downloadImg(this.img.src, this.selected.title, prefs.saveName);
+                        downloadImg(this.img.src, this.selected.title, prefs.saveName, null, this.getPropBySpanMark(this.selected));
                         break;
                 }
             },
@@ -17708,8 +18285,8 @@ ImgOps | https://imgops.com/#b#`;
                 clearTimeout(this.readyTimeout);
                 this.readyTimeout = setTimeout(() => {
                     if(this.pageAllReady && this.loadingImgNum<=0){
-                        textSpan.innerHTML=createHTML("<font color='red'>"+i18n("loadedAll")+"</font>");
-                        setTimeout(function(){textSpan.innerHTML=createHTML(i18n("loadAll"));},1500);
+                        setHTML(textSpan, "<font color='red'>"+i18n("loadedAll")+"</font>");
+                        setTimeout(function(){setHTML(textSpan, i18n("loadAll"));},1500);
                     }
                 }, 1100);
             },
@@ -18130,7 +18707,7 @@ ImgOps | https://imgops.com/#b#`;
                             total.push(node);
                         }
                     } else if (/^a$/i.test(node.nodeName)) {
-                        if (imageReg.test(node.href)) {
+                        if (node.href && node.href.length < 300 && imageReg.test(node.href)) {
                             let src = node.href;
                             if (/[&\?]url\=/.test(src)) {
                                 src = src.replace(/.*[&\?]url\=(.*?)(&.*|$)/, "$1");
@@ -18350,30 +18927,30 @@ ImgOps | https://imgops.com/#b#`;
                 }
                 scrollTarget = scrollTarget || document.documentElement;
                 var self = this;
-                setTimeout(() => {
-                    self.isScrollToEndAndReloading = false;
-                    var des = document.documentElement.style;
-                    des.overflow = '';
-                    document.head.appendChild(self.hideScrollStyle);
-                    let scrollIntv = setInterval(function() {
-                        let scrollTop = scrollTarget.scrollTop;
-                        scrollTarget.scrollTop += 500;
-                        if (scrollTop === scrollTarget.scrollTop) {
-                            clearInterval(scrollIntv);
-                            setTimeout(() => {
-                                des.overflow = 'hidden';
-                                document.head.removeChild(self.hideScrollStyle);
-                            }, 0);
-                            clearTimeout(self.reloadTimeout);
-                            self.reloadTimeout = setTimeout(function() {
-                                self.reloadNew();
-                                self.loadThumb();
-                            }, 1000);
-                        } else {
+                var des = document.documentElement.style;
+                des.overflow = '';
+                document.head.appendChild(self.hideScrollStyle);
+                let scrollIntv = setInterval(function() {
+                    let scrollTop = scrollTarget.scrollTop;
+                    scrollTarget.scrollTop += 800;
+                    if (scrollTop === scrollTarget.scrollTop) {
+                        clearInterval(scrollIntv);
+                        self.isScrollToEndAndReloading = false;
+                        setTimeout(() => {
+                            des.overflow = 'hidden';
+                            document.head.removeChild(self.hideScrollStyle);
+                        }, 0);
+                        if (self.lastScrollTop == scrollTop) return;
+                        clearTimeout(self.reloadTimeout);
+                        self.reloadTimeout = setTimeout(function() {
                             self.reloadNew();
-                        }
-                    }, 1);
-                }, 300);
+                            self.loadThumb();
+                            self.lastScrollTop = scrollTop;
+                        }, 300);
+                    } else {
+                        self.reloadNew();
+                    }
+                }, 150);
             },
             exportImages: function () {// 导出所有图片到新窗口
                 var nodes = this.eleMaps['sidebar-thumbnails-container'].querySelectorAll('.pv-gallery-sidebar-thumb-container[data-src]:not(.ignore)'),i;
@@ -18721,6 +19298,10 @@ ImgOps | https://imgops.com/#b#`;
                     }\
                     .pv-gallery-head-left-img-info{\
                     cursor:help;\
+                    }\
+                    .pv-gallery-head-left-img-info-size {\
+                    margin-left: 6px;\
+                    margin-right: 6px;\
                     }\
                     .pv-gallery-head-left-img-info-description {\
                     margin-left: 10px;\
@@ -19342,7 +19923,7 @@ ImgOps | https://imgops.com/#b#`;
                     transition: transform .3s ease 0s;\
                     transform: scale3d(1, 1, 1);\
                     cursor: zoom-in;\
-                    min-height: 88px;\
+                    min-height: 150px;\
                     border-radius: 20px;\
                     }\
                     .pv-gallery-maximize-container>.maximizeChild:hover img {\
@@ -19419,6 +20000,19 @@ ImgOps | https://imgops.com/#b#`;
                     }\
                     .pv-gallery-maximize-container.checked span>.pv-top-banner{\
                     opacity: 0.6;\
+                    }\
+                    .pv-gallery-maximize-container.checked span>img{\
+                    cursor: pointer;\
+                    }\
+                    .pv-gallery-maximize-container+p>input{\
+                    width:min-content;\
+                    border: 1px solid transparent;\
+                    border-bottom-color: #a3a3a3;\
+                    }\
+                    .pv-gallery-maximize-container+p>input:hover{\
+                    border-color: white;\
+                    background: #333;\
+                    color: white;\
                     }\
                     .pv-gallery-maximize-container+p>input.compareBtn{\
                     display: none;\
@@ -19820,6 +20414,9 @@ ImgOps | https://imgops.com/#b#`;
                     GalleryC.prototype.Preload.prototype.container=div;
                 };
                 this.max=prefs.gallery.max;
+                if (prefs.gallery.downloadGap > 500) {
+                    this.max = 0;
+                }
                 this.nextNumber=0;
                 this.nextEle=this.ele;
                 this.preNumber=0;
@@ -20440,6 +21037,8 @@ ImgOps | https://imgops.com/#b#`;
             this.initPos = initPos || false;
             this.preview = !!preview;
             this.isImg = this.img.nodeName.toUpperCase() == 'IMG';
+            this.imgSizeBytes = null;
+            this.imgSizeText = "";
             this.init();
             if (data && this.isImg) {
                 this.img.src = location.protocol == "https" ? data.src.replace(/^http:/,"https:") : data.src;
@@ -20494,7 +21093,7 @@ ImgOps | https://imgops.com/#b#`;
                  background:black url("'+prefs.icons.loading+'") center no-repeat;\
                  ';
                 container.className='pv-pic-window-container';
-                container.innerHTML=createHTML(
+                setHTML(container,
                     '<span class="pv-pic-window-imgbox transition-transform"></span>'+
                     '<span class="pv-pic-window-rotate-indicator">'+
                     '<span class="pv-pic-window-rotate-indicator-pointer"></span>'+
@@ -20583,7 +21182,7 @@ ImgOps | https://imgops.com/#b#`;
                     if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) {
                         _GM_openInTab(self.img.src, {active:false});
                     } else {
-                        downloadImg(self.img.src, (self.data.img.title || self.data.img.alt), prefs.saveName);
+                        downloadImg(self.img.src, (self.data.img.title || self.data.img.alt), prefs.saveName, null, self.data);
                     }
                 }, true);
 
@@ -20594,6 +21193,7 @@ ImgOps | https://imgops.com/#b#`;
                 closeButton.addEventListener('click',function(e){
                     self.remove();
                 },false);
+
 
                 var maxButton=container.querySelector('.pv-pic-window-max');
                 maxButton.style.cssText='top: -22px;right: 46px;';
@@ -20654,6 +21254,8 @@ ImgOps | https://imgops.com/#b#`;
                 img.onload = function(e) {
                     if (self.removed) return;
                     self.loaded = true;
+                    self.imgSizeBytes = null;
+                    self.imgSizeText = "";
                     container.style.background='';
                     if (self.preview && img.naturalHeight == 1 && img.naturalWidth == 1) {
                         self.remove();
@@ -20665,6 +21267,7 @@ ImgOps | https://imgops.com/#b#`;
                         w:img.naturalWidth,
                     };
                     self.setToolBadge('zoom',self.zoomLevel);
+                    self.fetchImgSize(self.img.src, 'auto');
                     if (self==uniqueImgWin && prefs.floatBar.globalkeys.previewFollowMouse) {
                         self.followPos(uniqueImgWinInitX, uniqueImgWinInitY);
                     } else {
@@ -20700,7 +21303,8 @@ ImgOps | https://imgops.com/#b#`;
                 }
                 if (imgNaturalSize.h && imgNaturalSize.w) {
                     container.style.background='';
-                    setSearchState(`<strong>${img.naturalWidth} x ${img.naturalHeight}</strong>`, self.imgState);
+                    self.updateImgState(1);
+                    self.fetchImgSize(self.img.src, 'auto');
                 }
                 if (!this.isImg) {
                     if (/^video$/i.test(img.nodeName)) {
@@ -21032,7 +21636,7 @@ ImgOps | https://imgops.com/#b#`;
                     this.img.parentNode.appendChild(compareBox);
                     this.imgWindow.classList.add("compare");
                 }
-                this.compareBox.innerHTML = createHTML("");
+                setHTML(this.compareBox, "");
                 let self = this, count = 0, compareImgConList = [], targetCompareImg;
                 otherSrcs.forEach(src => {
                     count++;
@@ -21599,8 +22203,8 @@ ImgOps | https://imgops.com/#b#`;
                     min-width:unset;\
                     max-height:unset;\
                     min-height:unset;\
-                    width:inherit;\
-                    height:inherit;\
+                    width:inherit!important;\
+                    height:inherit!important;\
                     padding:0;\
                     margin:0;\
                     border:none;\
@@ -21955,7 +22559,9 @@ ImgOps | https://imgops.com/#b#`;
                 if (!imme && this.following) return;
                 let wSize = getWindowSize();
 
-                let padding1 = Math.min(250, wSize.h>>2, wSize.w>>2, (this.img.naturalWidth || 500)>>1, (this.img.naturalHeight || 500)>>1), padding2 = 50, left, top;//内外侧间距
+                let paddingW = Math.min(250, wSize.w>>2, Math.max(this.data.img && this.data.img.clientWidth, 50)>>1);
+                let paddingH = Math.min(250, wSize.h>>2, Math.max(this.data.img && this.data.img.clientHeight, 50)>>1);
+                let padding2 = 50, left, top;//内外侧间距
                 imgWindow.style.position = "fixed";
                 let scrolled = {x: 0, y: 0};
 
@@ -21965,18 +22571,18 @@ ImgOps | https://imgops.com/#b#`;
                     //宽条，上下半屏
                     if (posY > wSize.h / 2) {
                         //上
-                        top = posY - imgWindow.offsetHeight - padding1 + scrolled.y;
+                        top = posY - imgWindow.offsetHeight - paddingH + scrolled.y;
                         if (top < padding2>>1) top = padding2>>1;
                     } else {
                         //下
-                        top = posY + padding1 + scrolled.y;
+                        top = posY + paddingH + scrolled.y;
                         if (top > wSize.h - imgWindow.offsetHeight - 1) top = wSize.h - imgWindow.offsetHeight - 1;
                     }
                     left = (wSize.w - imgWindow.offsetWidth) / 2;
-                    let maxLeft = posX + padding1;
+                    let maxLeft = posX + paddingW;
                     if (left > maxLeft) left = maxLeft;
                     else {
-                        let minLeft = posX - imgWindow.offsetWidth - padding1;
+                        let minLeft = posX - imgWindow.offsetWidth - paddingW;
                         if (left < minLeft) left = minLeft;
                     }
                     left = left + scrolled.x;
@@ -21984,18 +22590,18 @@ ImgOps | https://imgops.com/#b#`;
                     //窄条，左右半屏
                     if (posX > wSize.w / 2) {
                         //左
-                        left = posX - imgWindow.offsetWidth - padding1 + scrolled.x;
+                        left = posX - imgWindow.offsetWidth - paddingW + scrolled.x;
                         if (left < 1) left = 1;
                     } else {
                         //右
-                        left = posX + padding1 + scrolled.x;
+                        left = posX + paddingW + scrolled.x;
                         if (left > wSize.w - imgWindow.offsetWidth - 1) left = wSize.w - imgWindow.offsetWidth - 1;
                     }
                     top = (wSize.h - imgWindow.offsetHeight) / 2;
-                    let maxTop = posY + padding1;
+                    let maxTop = posY + paddingH;
                     if (top > maxTop) top = maxTop;
                     else {
-                        let minTop = posY - imgWindow.offsetHeight - padding1;
+                        let minTop = posY - imgWindow.offsetHeight - paddingH;
                         if (top < minTop) top = minTop;
                     }
                     top = top + scrolled.y;
@@ -22071,12 +22677,10 @@ ImgOps | https://imgops.com/#b#`;
 
                 let size = rectSize, containsScroll = imgWindow.classList.contains("pv-pic-window-scroll");
                 if (rectSize.w > wSize.w) {
-                    if (rectSize.w / rectSize.h > wSize.w / wSize.h) {
-                        size = {
-                            w: wSize.w,
-                            h: wSize.w / (rectSize.w / rectSize.h),
-                        };
-                    }
+                    size = {
+                        w: wSize.w,
+                        h: wSize.w / (rectSize.w / rectSize.h),
+                    };
 
                     let cs = this.getRotatedImgCliSize(size);
                     let ns = this.imgNaturalSize;
@@ -22591,14 +23195,34 @@ ImgOps | https://imgops.com/#b#`;
                 document.addEventListener('mousemove',moveHandler,true);
                 document.addEventListener('mouseup',mouseupHandler,true);
             },
+            updateImgState:function(zoomValue){
+                if (!this.imgState || !this.img || !this.img.naturalWidth) return;
+                var sizeText = this.imgSizeText ? " (" + this.imgSizeText + ")" : "";
+                var zoomText = (typeof zoomValue === "number" && zoomValue !== 1) ? " (" + parseInt(zoomValue * 100) + "%)" : "";
+                var indexText = (this.curIndex >= 0 && this.data && this.data.all) ? " <b>[" + (this.curIndex + 1) + "/" + this.data.all.length + "]</b>" : "";
+                setSearchState("<strong>" + this.img.naturalWidth + " x " + this.img.naturalHeight + "</strong>" + sizeText + zoomText + indexText, this.imgState);
+                this.descriptionSpan && this.imgState.appendChild(this.descriptionSpan);
+            },
+            fetchImgSize:function(url, strategy){
+                if (!this.isImg) return;
+                var sizeUrl = url || (this.img ? this.img.src : "");
+                if (!sizeUrl) return;
+                var self = this;
+                imageSizeFetcher.getSize(sizeUrl, { strategy: strategy || 'auto' }).then(size => {
+                    if (size === null) return;
+                    if (!self.img || self.img.src !== sizeUrl) return;
+                    self.imgSizeBytes = size;
+                    self.imgSizeText = formatBytes(size);
+                    self.updateImgState(self.zoomLevel || 1);
+                });
+            },
             setToolBadge:function(tool,content){
                 var scale=0;
                 switch(tool){
                     case 'zoom':{
                         scale=2;
                         if (this.img.naturalWidth) {
-                            setSearchState(`<strong>${this.img.naturalWidth} x ${this.img.naturalHeight}</strong>` + (content !== 1 ? ` (${parseInt(content * 100)}%)` : "") + (this.curIndex >=0 ? ` <b>[${this.curIndex + 1}/${this.data.all.length}]</b>` : ""), this.imgState);
-                            this.descriptionSpan && this.imgState.appendChild(this.descriptionSpan);
+                            this.updateImgState(content);
                         }
                     }break;
                     case 'rotate':{
@@ -22665,7 +23289,7 @@ ImgOps | https://imgops.com/#b#`;
             },
             focusedKeyup:function(e){
                 var keyCode=e.keyCode;
-                var valid=[27,32,18,16,72,17,72,82,90,67,37,39];
+                var valid=[27,32,18,16,72,17,72,82,90,67,37,38,39,40];
                 if(valid.indexOf(keyCode)==-1)return;
 
                 if (window.getSelection().toString()) return;
@@ -22724,11 +23348,11 @@ ImgOps | https://imgops.com/#b#`;
                     case 90://z键
                         this.zKeyUp=true;
                         break;
-                    case 39:
-                        this.switchImage(true);
-                        break;
                     case 37:
                         this.switchImage(false);
+                        break;
+                    case 39:
+                        this.switchImage(true);
                         break;
                     case 27:
                         if (prefs.imgWindow.close.escKey) {
@@ -22751,7 +23375,7 @@ ImgOps | https://imgops.com/#b#`;
                 if (!prefs.floatBar.keys.enable) return;
                 if (window.getSelection().toString()) return;
                 if (this.data && this.data.img && e.key.toLowerCase() == prefs.floatBar.keys.download) {
-                    downloadImg(this.img.src, (this.data.img.title || this.data.img.alt), prefs.saveName);
+                    downloadImg(this.img.src, (this.data.img.title || this.data.img.alt), prefs.saveName, null, this.data);
                     e.preventDefault();
                     e.stopPropagation();
                     return;
@@ -22770,7 +23394,7 @@ ImgOps | https://imgops.com/#b#`;
                     e.stopPropagation();
                     return;
                 }
-                var valid=[32,82,72,90,18,16,17,27,67];//有效的按键
+                var valid=[32,82,72,90,18,16,17,27,67,38,40];//有效的按键
                 if(valid.indexOf(keyCode)==-1) return;
 
                 e.preventDefault();
@@ -22857,6 +23481,12 @@ ImgOps | https://imgops.com/#b#`;
                         clearTimeout(this.ctrlkeyDownTimer);
                     }break;
                     case 27:{//ese关闭窗口
+                    }break;
+                    case 38:{//上
+                        this.imgbox.scrollTop -= 200;
+                    }break;
+                    case 40:{//下
+                        this.imgbox.scrollTop += 200;
                     }break;
                     default:break;
                 }
@@ -23200,6 +23830,676 @@ ImgOps | https://imgops.com/#b#`;
             }
         }, true);
 
+        function StitcherC() {
+            this.selecting = false;
+            this.previewing = false;
+            this.selected = new Set();
+            this.overlay = null;
+            this.preview = null;
+            this.layout = 'column';
+            this.dragging = false;
+            this.startX = 0;
+            this.startY = 0;
+        }
+
+        StitcherC.prototype = {
+            addStyle: function() {
+                if (StitcherC.style) {
+                    if (!StitcherC.style.parentNode) {
+                        StitcherC.style = _GM_addStyle(StitcherC.style.innerText);
+                    }
+                    return;
+                }
+                StitcherC.style = _GM_addStyle('\
+                    .pv-stitch-overlay {\
+                    position: fixed;\
+                    top: 0;\
+                    left: 0;\
+                    width: 100%;\
+                    height: 100%;\
+                    z-index:'+(prefs.imgWindow.zIndex + 5)+';\
+                    pointer-events: none;\
+                    }\
+                    .pv-stitch-overlay * {\
+                    box-sizing: border-box;\
+                    }\
+                    .pv-stitch-panel {\
+                    position: fixed;\
+                    top: 12px;\
+                    left: 12px;\
+                    display: flex;\
+                    gap: 8px;\
+                    padding: 6px;\
+                    background: rgba(0,0,0,0.65);\
+                    border: 1px solid rgba(255,255,255,0.2);\
+                    border-radius: 6px;\
+                    pointer-events: auto;\
+                    }\
+                    .pv-stitch-panel-inline {\
+                    position: absolute;\
+                    top: 8px;\
+                    right: 8px;\
+                    left: auto;\
+                    }\
+                    .pv-stitch-action {\
+                    width: 28px;\
+                    height: 28px;\
+                    display: flex;\
+                    align-items: center;\
+                    justify-content: center;\
+                    color: #fff;\
+                    background: rgba(255,255,255,0.12);\
+                    border-radius: 4px;\
+                    cursor: pointer;\
+                    }\
+                    .pv-stitch-action:hover {\
+                    background: rgba(255,255,255,0.25);\
+                    }\
+                    .pv-stitch-action.active {\
+                    background: rgba(255,255,255,0.4);\
+                    }\
+                    .pv-stitch-action>svg {\
+                    width: 18px;\
+                    height: 18px;\
+                    fill: none;\
+                    stroke: currentColor;\
+                    stroke-width: 3;\
+                    stroke-linecap: round;\
+                    stroke-linejoin: round;\
+                    }\
+                    .pv-stitch-box {\
+                    position: fixed;\
+                    border: 1px dashed rgba(255,255,255,0.9);\
+                    background: rgba(79,179,255,0.18);\
+                    pointer-events: none;\
+                    display: none;\
+                    }\
+                    .pv-stitch-selected {\
+                    outline: 3px solid rgba(79,179,255,0.95);\
+                    outline-offset: -3px;\
+                    box-shadow: 0 0 0 3px rgba(79,179,255,0.9), 0 0 12px rgba(79,179,255,0.85);\
+                    filter: brightness(0.78) saturate(1.15);\
+                    }\
+                    .pv-stitch-selected-parent {\
+                    outline: 3px solid rgba(79,179,255,0.95);\
+                    outline-offset: -3px;\
+                    box-shadow: 0 0 0 3px rgba(79,179,255,0.9), 0 0 12px rgba(79,179,255,0.85);\
+                    }\
+                    .pv-stitch-preview {\
+                    pointer-events: auto;\
+                    background: rgba(0,0,0,0.6);\
+                    }\
+                    .pv-stitch-stage {\
+                    position: fixed;\
+                    top: 50%;\
+                    left: 50%;\
+                    transform: translate(-50%, -50%);\
+                    max-width: 90vw;\
+                    max-height: 80vh;\
+                    overflow: auto;\
+                    padding: 12px;\
+                    background: rgba(0,0,0,0.75);\
+                    border: 1px solid rgba(255,255,255,0.2);\
+                    border-radius: 8px;\
+                    pointer-events: auto;\
+                    }\
+                    .pv-stitch-items {\
+                    display: flex;\
+                    gap: 10px;\
+                    }\
+                    .pv-stitch-items-horizontal {\
+                    flex-direction: row;\
+                    }\
+                    .pv-stitch-items-vertical {\
+                    flex-direction: column;\
+                    }\
+                    .pv-stitch-item {\
+                    padding: 6px;\
+                    background: rgba(0,0,0,0.55);\
+                    border: 1px solid rgba(255,255,255,0.2);\
+                    border-radius: 6px;\
+                    cursor: move;\
+                    }\
+                    .pv-stitch-item.dragging {\
+                    opacity: 0.4;\
+                    }\
+                    .pv-stitch-item img {\
+                    display: block;\
+                    max-width: 220px;\
+                    max-height: 220px;\
+                    }\
+                    .pv-stitch-selecting, .pv-stitch-selecting * {\
+                    user-select: none;\
+                    }\
+                ');
+            },
+            openSelect: function() {
+                if (this.selecting || this.previewing) return;
+                this.addStyle();
+                this.selecting = true;
+                if (floatBar) floatBar.hide();
+                document.documentElement.classList.add('pv-stitch-selecting');
+                const overlay = document.createElement('div');
+                overlay.className = 'pv-stitch-overlay pv-stitch-select';
+                setHTML(overlay,
+                    '<div class="pv-stitch-panel">'+
+                    '<div class="pv-stitch-action pv-stitch-action-done" title="'+i18n("stitchDone")+'">'+
+                    '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M4 12l5 5 11-11"></path></svg>'+
+                    '</div>'+
+                    '<div class="pv-stitch-action pv-stitch-action-cancel" title="'+i18n("stitchCancel")+'">'+
+                    '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M6 6l12 12M18 6l-12 12"></path></svg>'+
+                    '</div>'+
+                    '</div>'+
+                    '<div class="pv-stitch-box"></div>'
+                );
+                document.body.appendChild(overlay);
+                this.overlay = overlay;
+                this.box = overlay.querySelector('.pv-stitch-box');
+                const panel = overlay.querySelector('.pv-stitch-panel');
+                this.placePanel(panel);
+                overlay.querySelector('.pv-stitch-action-done').addEventListener('click', () => {
+                    if (!this.selected.size) {
+                        this.closeSelect();
+                        return;
+                    }
+                    const selected = Array.from(this.selected);
+                    this.closeSelect(false);
+                    this.openPreview(selected);
+                });
+                overlay.querySelector('.pv-stitch-action-cancel').addEventListener('click', () => {
+                    this.closeSelect();
+                });
+
+                this.onSelectMouseDown = (e) => {
+                    if (!this.selecting) return;
+                    if (panel.contains(e.target)) return;
+                    if (e.button !== 0 && e.button !== 2) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    this.dragging = true;
+                    panel.style.display = 'none';
+                    this.dragMode = (e.button === 2 || e.altKey || e.shiftKey) ? 'remove' : 'add';
+                    this.startX = e.clientX;
+                    this.startY = e.clientY;
+                    this.updateBox(e.clientX, e.clientY);
+                    this.box.style.display = 'block';
+                };
+                this.onSelectMouseMove = (e) => {
+                    if (!this.dragging) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    this.updateBox(e.clientX, e.clientY);
+                };
+                this.onSelectMouseUp = (e) => {
+                    if (!this.dragging) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    this.dragging = false;
+                    const rect = this.getBoxRect(e.clientX, e.clientY);
+                    this.box.style.display = 'none';
+                    if (rect.width < 4 && rect.height < 4) {
+                        const img = this.findImageAt(e.clientX, e.clientY);
+                        if (img) this.toggleSelection(img, this.dragMode);
+                        panel.style.display = '';
+                        this.placePanelNear(panel, e.clientX, e.clientY);
+                        return;
+                    }
+                    this.applySelection(rect, this.dragMode);
+                    panel.style.display = '';
+                    this.placePanelNear(panel, e.clientX, e.clientY);
+                };
+                this.onSelectClick = (e) => {
+                    if (!this.selecting) return;
+                    if (panel.contains(e.target)) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                };
+                this.onSelectContext = (e) => {
+                    if (!this.selecting) return;
+                    if (panel.contains(e.target)) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                };
+                this.onKeyDown = (e) => {
+                    if (e.key !== 'Escape') return;
+                    if (this.selecting) this.closeSelect();
+                    if (this.previewing) this.closePreview();
+                };
+                document.addEventListener('mousedown', this.onSelectMouseDown, true);
+                document.addEventListener('mousemove', this.onSelectMouseMove, true);
+                document.addEventListener('mouseup', this.onSelectMouseUp, true);
+                document.addEventListener('click', this.onSelectClick, true);
+                document.addEventListener('contextmenu', this.onSelectContext, true);
+                document.addEventListener('keydown', this.onKeyDown, true);
+            },
+            closeSelect: function(clear = true) {
+                if (!this.selecting) return;
+                this.selecting = false;
+                document.documentElement.classList.remove('pv-stitch-selecting');
+                if (this.overlay && this.overlay.parentNode) {
+                    this.overlay.parentNode.removeChild(this.overlay);
+                }
+                this.overlay = null;
+                this.box = null;
+                if (clear) this.clearSelection();
+                document.removeEventListener('mousedown', this.onSelectMouseDown, true);
+                document.removeEventListener('mousemove', this.onSelectMouseMove, true);
+                document.removeEventListener('mouseup', this.onSelectMouseUp, true);
+                document.removeEventListener('click', this.onSelectClick, true);
+                document.removeEventListener('contextmenu', this.onSelectContext, true);
+                if (!this.previewing) document.removeEventListener('keydown', this.onKeyDown, true);
+            },
+            clearSelection: function() {
+                this.selected.forEach((img) => {
+                    img.classList.remove('pv-stitch-selected');
+                    this.toggleParentClass(img, false);
+                });
+                this.selected.clear();
+            },
+            updateBox: function(x, y) {
+                const rect = this.getBoxRect(x, y);
+                this.box.style.left = rect.left + 'px';
+                this.box.style.top = rect.top + 'px';
+                this.box.style.width = rect.width + 'px';
+                this.box.style.height = rect.height + 'px';
+            },
+            getBoxRect: function(x, y) {
+                const left = Math.min(this.startX, x);
+                const top = Math.min(this.startY, y);
+                const width = Math.abs(this.startX - x);
+                const height = Math.abs(this.startY - y);
+                return {left, top, width, height, right: left + width, bottom: top + height};
+            },
+            applySelection: function(rect, mode) {
+                const imgs = this.getSelectableImages();
+                imgs.forEach((img) => {
+                    const r = img.getBoundingClientRect();
+                    if (rect.right < r.left || rect.left > r.right || rect.bottom < r.top || rect.top > r.bottom) return;
+                    if (mode === 'remove') this.removeSelection(img);
+                    else this.addSelection(img);
+                });
+            },
+            addSelection: function(img) {
+                if (this.selected.has(img)) return;
+                this.selected.add(img);
+                img.classList.add('pv-stitch-selected');
+                this.toggleParentClass(img, true);
+            },
+            removeSelection: function(img) {
+                if (!this.selected.has(img)) return;
+                this.selected.delete(img);
+                img.classList.remove('pv-stitch-selected');
+                this.toggleParentClass(img, false);
+            },
+            toggleSelection: function(img, mode) {
+                if (mode === 'remove') {
+                    this.removeSelection(img);
+                    return;
+                }
+                if (this.selected.has(img)) this.removeSelection(img);
+                else this.addSelection(img);
+            },
+            toggleParentClass: function(img, isAdd) {
+                const parent = img && img.parentNode;
+                if (!parent || parent.nodeType !== 1) return;
+                const tag = parent.tagName;
+                if (tag === 'BODY' || tag === 'HTML') return;
+                parent.classList.toggle('pv-stitch-selected-parent', isAdd);
+            },
+            findImageAt: function(x, y) {
+                const els = document.elementsFromPoint(x, y);
+                for (let i = 0; i < els.length; i++) {
+                    const el = els[i];
+                    if (this.overlay && this.overlay.contains(el)) continue;
+                    if (el.tagName === 'IMG') return el;
+                }
+                return null;
+            },
+            getSelectableImages: function() {
+                const imgs = document.querySelectorAll('img');
+                const list = [];
+                for (let i = 0; i < imgs.length; i++) {
+                    const img = imgs[i];
+                    if (!img.src && !img.currentSrc) continue;
+                    const style = unsafeWindow.getComputedStyle(img);
+                    if (style.display === 'none' || style.visibility === 'hidden') continue;
+                    const rect = img.getBoundingClientRect();
+                    if (rect.width < 4 || rect.height < 4) continue;
+                    list.push(img);
+                }
+                return list;
+            },
+            getImgSrc: function(img) {
+                return img.currentSrc || img.src || img.getAttribute('data-src') || img.getAttribute('data-original') || img.getAttribute('data-lazy-src') || img.getAttribute('data-zoom-image') || img.getAttribute('data-large');
+            },
+            getOriginalImgSrc: function(img) {
+                if (!img) return "";
+                let imgPA, imgPE = [];
+                let imgPN = img.parentNode;
+                while (imgPN && imgPN.nodeType === 1 && imgPN.nodeName !== "BODY") {
+                    if (!imgPA && imgPN.nodeName === "A") imgPA = imgPN;
+                    imgPE.push(imgPN);
+                    imgPN = imgPN.parentNode;
+                }
+                try {
+                    if (matchedRule && matchedRule.rules && matchedRule.rules.length > 0 && matchedRule.getImage) {
+                        let src = matchedRule.getImage(img, imgPA, imgPE);
+                        if (Array.isArray(src)) src = src[0];
+                        if (src && src !== img.src) return src;
+                    }
+                } catch (e) {}
+                try {
+                    if (tprules && tprules[0]) {
+                        const src = tprules[0].call(img);
+                        if (src) return src;
+                    }
+                } catch (e) {}
+                if (imgPA && imgPA.href && imageReg.test(imgPA.href) && imgPA.href !== img.src) {
+                    return imgPA.href;
+                }
+                return "";
+            },
+            openPreview: function(selected) {
+                const sources = [];
+                selected.forEach((img) => {
+                    const current = this.getImgSrc(img);
+                    const original = this.getOriginalImgSrc(img);
+                    const displaySrc = current || original;
+                    if (displaySrc) {
+                        sources.push({
+                            current: displaySrc,
+                            original: original && original !== displaySrc ? original : ''
+                        });
+                    }
+                    img.classList.remove('pv-stitch-selected');
+                    this.toggleParentClass(img, false);
+                });
+                this.selected.clear();
+                if (!sources.length) return;
+                if (this.previewing) return;
+                this.previewing = true;
+                this.addStyle();
+                const overlay = document.createElement('div');
+                overlay.className = 'pv-stitch-overlay pv-stitch-preview';
+                const isVertical = this.layout === 'column';
+                setHTML(overlay,
+                    '<div class="pv-stitch-stage">'+
+                    '<div class="pv-stitch-panel pv-stitch-panel-inline">'+
+                    '<div class="pv-stitch-action pv-stitch-action-horizontal'+(isVertical ? '' : ' active')+'" title="'+i18n("stitchHorizontal")+'">'+
+                    '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M4 8h6M4 16h6M14 8h6M14 16h6"></path></svg>'+
+                    '</div>'+
+                    '<div class="pv-stitch-action pv-stitch-action-vertical'+(isVertical ? ' active' : '')+'" title="'+i18n("stitchVertical")+'">'+
+                    '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M8 4v6M16 4v6M8 14v6M16 14v6"></path></svg>'+
+                    '</div>'+
+                    '</div>'+
+                    '<div class="pv-stitch-items '+(isVertical ? 'pv-stitch-items-vertical' : 'pv-stitch-items-horizontal')+'"></div>'+
+                    '</div>'+
+                    '<div class="pv-stitch-panel pv-stitch-panel-action">'+
+                    '<div class="pv-stitch-action pv-stitch-action-done" title="'+i18n("stitchDone")+'">'+
+                    '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M4 12l5 5 11-11"></path></svg>'+
+                    '</div>'+
+                    '<div class="pv-stitch-action pv-stitch-action-cancel" title="'+i18n("stitchCancel")+'">'+
+                    '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M6 6l12 12M18 6l-12 12"></path></svg>'+
+                    '</div>'+
+                    '</div>'
+                );
+                document.body.appendChild(overlay);
+                this.preview = overlay;
+                const itemsCon = overlay.querySelector('.pv-stitch-items');
+                const stage = overlay.querySelector('.pv-stitch-stage');
+                const actionPanel = overlay.querySelector('.pv-stitch-panel-action');
+                this.placeActionPanel(stage, actionPanel);
+                sources.forEach((source) => {
+                    const item = document.createElement('div');
+                    item.className = 'pv-stitch-item';
+                    item.setAttribute('draggable', 'true');
+                    item.dataset.src = source.current;
+                    if (source.original) item.dataset.original = source.original;
+                    const img = document.createElement('img');
+                    img.src = source.current;
+                    img.addEventListener('load', () => this.placeActionPanel(stage, actionPanel));
+                    item.appendChild(img);
+                    itemsCon.appendChild(item);
+                });
+                setTimeout(() => this.placeActionPanel(stage, actionPanel), 0);
+                let dragItem = null;
+                itemsCon.addEventListener('dragstart', (e) => {
+                    const item = e.target.closest('.pv-stitch-item');
+                    if (!item) return;
+                    dragItem = item;
+                    dragItem.classList.add('dragging');
+                    e.dataTransfer.effectAllowed = 'move';
+                });
+                itemsCon.addEventListener('dragend', () => {
+                    if (dragItem) dragItem.classList.remove('dragging');
+                    dragItem = null;
+                });
+                itemsCon.addEventListener('dragover', (e) => {
+                    if (!dragItem) return;
+                    const target = e.target.closest('.pv-stitch-item');
+                    if (!target || target === dragItem) return;
+                    e.preventDefault();
+                    const rect = target.getBoundingClientRect();
+                    const before = this.layout === 'row' ? e.clientX < rect.left + rect.width / 2 : e.clientY < rect.top + rect.height / 2;
+                    itemsCon.insertBefore(dragItem, before ? target : target.nextSibling);
+                });
+
+                const btnHorizontal = overlay.querySelector('.pv-stitch-action-horizontal');
+                const btnVertical = overlay.querySelector('.pv-stitch-action-vertical');
+                btnHorizontal.addEventListener('click', () => {
+                    this.setLayout('row', itemsCon, btnHorizontal, btnVertical);
+                    this.placeActionPanel(stage, actionPanel);
+                });
+                btnVertical.addEventListener('click', () => {
+                    this.setLayout('column', itemsCon, btnHorizontal, btnVertical);
+                    this.placeActionPanel(stage, actionPanel);
+                });
+                overlay.querySelector('.pv-stitch-action-done').addEventListener('click', async () => {
+                    const ordered = Array.from(itemsCon.querySelectorAll('.pv-stitch-item')).map(item => ({
+                        current: item.dataset.src,
+                        original: item.dataset.original || ''
+                    }));
+                    this.closePreview();
+                    await this.renderStitch(ordered, this.layout);
+                });
+                overlay.querySelector('.pv-stitch-action-cancel').addEventListener('click', () => {
+                    this.closePreview();
+                });
+                document.addEventListener('keydown', this.onKeyDown, true);
+            },
+            closePreview: function() {
+                if (!this.previewing) return;
+                this.previewing = false;
+                if (this.preview && this.preview.parentNode) {
+                    this.preview.parentNode.removeChild(this.preview);
+                }
+                this.preview = null;
+                if (!this.selecting) document.removeEventListener('keydown', this.onKeyDown, true);
+            },
+            placePanel: function(panel) {
+                if (!panel) return;
+                requestAnimationFrame(() => {
+                    const rect = panel.getBoundingClientRect();
+                    const pad = 8;
+                    const left = Math.min(Math.max(pad, (window.innerWidth - rect.width) / 2), window.innerWidth - rect.width - pad);
+                    let top = Math.round(window.innerHeight * 0.72);
+                    if (top + rect.height > window.innerHeight - pad) {
+                        top = window.innerHeight - rect.height - pad;
+                    }
+                    if (top < pad) top = pad;
+                    panel.style.left = left + 'px';
+                    panel.style.top = top + 'px';
+                });
+            },
+            placePanelNear: function(panel, x, y) {
+                if (!panel) return;
+                requestAnimationFrame(() => {
+                    const rect = panel.getBoundingClientRect();
+                    const pad = 8;
+                    const maxX = Math.max(pad, window.innerWidth - rect.width - pad);
+                    const maxY = Math.max(pad, window.innerHeight - rect.height - pad);
+                    let left = x + 12;
+                    let top = y + 12;
+                    if (left > maxX) left = x - rect.width - 12;
+                    if (top > maxY) top = y - rect.height - 12;
+                    left = Math.min(Math.max(pad, left), maxX);
+                    top = Math.min(Math.max(pad, top), maxY);
+                    panel.style.left = left + 'px';
+                    panel.style.top = top + 'px';
+                });
+            },
+            placeActionPanel: function(stage, panel) {
+                if (!stage || !panel) return;
+                requestAnimationFrame(() => {
+                    const stageRect = stage.getBoundingClientRect();
+                    const panelRect = panel.getBoundingClientRect();
+                    const pad = 8;
+                    const centerX = stageRect.left + stageRect.width / 2 - panelRect.width / 2;
+                    let top = stageRect.bottom + 12;
+                    let left = centerX;
+                    if (top + panelRect.height > window.innerHeight - pad) {
+                        top = stageRect.top - panelRect.height - 12;
+                    }
+                    if (top + panelRect.height > window.innerHeight - pad || top < pad) {
+                        top = window.innerHeight - panelRect.height - pad;
+                    }
+                    left = Math.min(Math.max(pad, left), window.innerWidth - panelRect.width - pad);
+                    top = Math.min(Math.max(pad, top), window.innerHeight - panelRect.height - pad);
+                    panel.style.left = left + 'px';
+                    panel.style.top = top + 'px';
+                });
+            },
+            setLayout: function(layout, itemsCon, btnHorizontal, btnVertical) {
+                this.layout = layout === 'column' ? 'column' : 'row';
+                itemsCon.classList.toggle('pv-stitch-items-horizontal', this.layout === 'row');
+                itemsCon.classList.toggle('pv-stitch-items-vertical', this.layout === 'column');
+                btnHorizontal.classList.toggle('active', this.layout === 'row');
+                btnVertical.classList.toggle('active', this.layout === 'column');
+            },
+            loadImageForStitch: function(src) {
+                return new Promise((resolve, reject) => {
+                    const img = new Image();
+                    img.crossOrigin = 'anonymous';
+                    let revoke = null;
+                    const onLoad = () => resolve({img, revoke});
+                    const onError = () => reject(new Error('load failed'));
+                    img.onload = onLoad;
+                    img.onerror = onError;
+                    if (/^data:|^blob:/i.test(src)) {
+                        img.src = src;
+                        return;
+                    }
+                    _GM_xmlhttpRequest({
+                        method: 'GET',
+                        url: src,
+                        responseType: 'blob',
+                        onload: (response) => {
+                            if (response.response instanceof Blob) {
+                                const blobUrl = URL.createObjectURL(response.response);
+                                revoke = () => URL.revokeObjectURL(blobUrl);
+                                img.src = blobUrl;
+                                return;
+                            }
+                            img.src = src;
+                        },
+                        onerror: onError
+                    });
+                });
+            },
+            createStitchBlobUrl: async function(srcs, layout) {
+                const loaded = await Promise.all(srcs.map(src => this.loadImageForStitch(src)));
+                let totalW = 0;
+                let totalH = 0;
+                let maxW = 0;
+                let maxH = 0;
+                loaded.forEach(({img}) => {
+                    const w = img.naturalWidth || img.width;
+                    const h = img.naturalHeight || img.height;
+                    if (w > maxW) maxW = w;
+                    if (h > maxH) maxH = h;
+                });
+                if (layout === 'column') {
+                    loaded.forEach(({img}) => {
+                        const w = img.naturalWidth || img.width;
+                        const h = img.naturalHeight || img.height;
+                        const ratio = w ? (maxW / w) : 1;
+                        const drawW = maxW || w;
+                        const drawH = h * ratio;
+                        totalW = Math.max(totalW, drawW);
+                        totalH += drawH;
+                    });
+                } else {
+                    loaded.forEach(({img}) => {
+                        const w = img.naturalWidth || img.width;
+                        const h = img.naturalHeight || img.height;
+                        const ratio = h ? (maxH / h) : 1;
+                        const drawH = maxH || h;
+                        const drawW = w * ratio;
+                        totalW += drawW;
+                        totalH = Math.max(totalH, drawH);
+                    });
+                }
+                const canvas = document.createElement('canvas');
+                canvas.width = Math.max(1, totalW);
+                canvas.height = Math.max(1, totalH);
+                const ctx = canvas.getContext('2d');
+                let offset = 0;
+                loaded.forEach(({img}) => {
+                    const w = img.naturalWidth || img.width;
+                    const h = img.naturalHeight || img.height;
+                    if (layout === 'column') {
+                        const ratio = w ? (maxW / w) : 1;
+                        const drawW = maxW || w;
+                        const drawH = h * ratio;
+                        ctx.drawImage(img, 0, offset, drawW, drawH);
+                        offset += drawH;
+                    } else {
+                        const ratio = h ? (maxH / h) : 1;
+                        const drawH = maxH || h;
+                        const drawW = w * ratio;
+                        ctx.drawImage(img, offset, 0, drawW, drawH);
+                        offset += drawW;
+                    }
+                });
+                const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+                loaded.forEach(({revoke}) => revoke && revoke());
+                if (!blob) return '';
+                return unsafeWindow.URL.createObjectURL(blob);
+            },
+            renderStitch: async function(items, layout) {
+                if (!items || !items.length) return;
+                try {
+                    const currentSrcs = items.map(item => item.current || item.src || item);
+                    if (currentSrcs.some(src => !src)) return;
+                    const blobUrl = await this.createStitchBlobUrl(currentSrcs, layout);
+                    if (!blobUrl) return;
+                    const outImg = new Image();
+                    outImg.src = blobUrl;
+                    outImg.title = document.title || '';
+                    outImg.alt = outImg.title;
+                    const data = {img: outImg, imgSrc: blobUrl, src: blobUrl, srcs: [blobUrl]};
+                    const imgWin = new ImgWindowC(outImg, data, true);
+                    const finalSrcs = items.map((item, index) => item.original || currentSrcs[index]);
+                    const needsReplace = finalSrcs.some((src, index) => src && src !== currentSrcs[index]);
+                    if (!needsReplace) return;
+                    this.createStitchBlobUrl(finalSrcs, layout).then((finalBlobUrl) => {
+                        if (!finalBlobUrl) return;
+                        if (!imgWin || imgWin.removed) {
+                            unsafeWindow.URL.revokeObjectURL(finalBlobUrl);
+                            return;
+                        }
+                        imgWin.changeData({img: imgWin.img, imgSrc: finalBlobUrl, src: finalBlobUrl, srcs: [finalBlobUrl]});
+                    }).catch((e) => {
+                        console.warn('[Picviewer CE+] stitch replace failed', e);
+                    });
+                } catch (e) {
+                    console.warn('[Picviewer CE+] stitch failed', e);
+                }
+            }
+        };
+
+        var stitcher = new StitcherC();
+
         var lastPopupLoading;
         // 载入动画
         function LoadingAnimC(data, buttonType, waitImgLoad, openInTopWindow, initPos) {
@@ -23391,6 +24691,7 @@ ImgOps | https://imgops.com/#b#`;
             },
             remove:function(){
                 if(!this.removed){
+                    lastPopupLoading = null;
                     this.removed=true;
                     this.loadingAnim.parentNode.removeChild(this.loadingAnim);
                     LoadingAnimC.all.splice(LoadingAnimC.all.indexOf(this),1);
@@ -23412,6 +24713,7 @@ ImgOps | https://imgops.com/#b#`;
                 },3000);
             },
             setPosition:function(){
+                if (!this.data.img) return;
                 var position=getContentClientRect(this.data.img);
                 var cs=this.loadingAnim.style;
                 var scrolled=getScrolled();
@@ -23474,44 +24776,16 @@ ImgOps | https://imgops.com/#b#`;
 
                 var opts = {
                     error: function(e) {
-                        if (/^blob:/.test(imgSrc)) {
-                            if (Array.isArray(imgSrcs)) {
-                                var src = imgSrcs.shift();
-                                if (src) {
-                                    self.loadImg(src, imgSrcs, nextFun);
-                                    return;
-                                }
+                        if (Array.isArray(imgSrcs)) {
+                            var src = imgSrcs.shift();
+                            if (src) {
+                                self.loadImg(src, imgSrcs, nextFun);
+                                return;
                             }
-                        } else if (mode == "image" || mode == "") {
-                            _GM_xmlhttpRequest({
-                                method: 'GET',
-                                url: media.src,
-                                responseType: 'blob',
-                                onload: function(response) {
-                                    const blobUrl = URL.createObjectURL(response.response);
-                                    self.loadImg(blobUrl, imgSrcs, nextFun);
-                                    const releaseBlob = () => URL.revokeObjectURL(blobUrl);
-                                    window.addEventListener('beforeunload', releaseBlob);
-                                },
-                                onerror: function() {
-                                    if (Array.isArray(imgSrcs)) {
-                                        var src = imgSrcs.shift();
-                                        if (src) {
-                                            self.loadImg(src, imgSrcs, nextFun);
-                                            return;
-                                        }
-                                    } else {
-                                        self.error('', this, e);
-                                    }
-                                }
-                            });
-                            return;
                         } else {
-                            self.error('', this, e);
+                            if(nextFun) nextFun();
+                            else self.error('', this, e);
                         }
-
-                        if(nextFun) nextFun();
-                        else self.error('', this, e);
                     },
                 };
 
@@ -23530,6 +24804,7 @@ ImgOps | https://imgops.com/#b#`;
             },
 
             load:async function(img,e){
+                lastPopupLoading = null;
                 this.remove();
                 this.img=img;
                 var buttonType=this.buttonType;
@@ -23545,7 +24820,7 @@ ImgOps | https://imgops.com/#b#`;
                 };
 
                 var self=this;
-                function openInTop(){
+                async function openInTop(){
                     var data=self.data;
 
                     //删除不能发送的项。
@@ -23566,6 +24841,15 @@ ImgOps | https://imgops.com/#b#`;
                         delCantClone(data);
                     };
 
+                    if(!gallery){
+                        gallery=new GalleryC();
+                        gallery.data=[];
+                    }
+                    let allData=(await gallery.getAllValidImgs()).map(item => item.src);
+                    allData = allData.filter((item, index) => {
+                        return allData.indexOf(item) === index;
+                    });
+                    data.all = allData;
                     window.postMessage({
                         messageID:messageID,
                         src:img.src,
@@ -23576,7 +24860,7 @@ ImgOps | https://imgops.com/#b#`;
                     },'*');
                 };
 
-                if(this.openInTopWindow && isFrame && topWindowValid!==false && buttonType!='magnifier'){
+                if(this.openInTopWindow && isFrame && topWindowValid!==false && buttonType!='magnifier' && buttonType!='download' && !isLargeFrame()){
                     if(topWindowValid){
                         openInTop();
                     }else{//先发消息问问顶层窗口是不是非frameset窗口
@@ -23648,7 +24932,7 @@ ImgOps | https://imgops.com/#b#`;
                         new MagnifierC(this.img,this.data);
                         break;
                     case 'download':
-                        downloadImg(this.data.src || this.data.imgSrc, (this.data.img.title || this.data.img.alt), prefs.saveName);
+                        downloadImg(this.data.src || this.data.imgSrc, (this.data.img.title || this.data.img.alt), prefs.saveName, null, this.data);
                         break;
                     case "copy":
                         _GM_setClipboard(this.data.src || this.data.imgSrc);
@@ -23699,7 +24983,7 @@ ImgOps | https://imgops.com/#b#`;
                 var container=document.createElement('span');
                 container.id='pv-float-bar-container';
                 getBody(document).appendChild(container);
-                for(let i=0;i<5;i++){
+                for(let i=0;i<prefs.floatBar.butonOrder.length;i++){
                     let spanChild=document.createElement('span');
                     spanChild.className='pv-float-bar-button';
                     container.appendChild(spanChild);
@@ -23724,6 +25008,7 @@ ImgOps | https://imgops.com/#b#`;
                         current:i18n("currentBtn").replace(/ ?\(C\)/,` (${prefs.floatBar.keys.current.toUpperCase()})`),
                         magnifier:i18n("magnifierBtn").replace(/ ?\(M\)/,` (${prefs.floatBar.keys.magnifier.toUpperCase()})`),
                         download:i18n("download")+` (${prefs.floatBar.keys.download.toUpperCase()})`,
+                        stitch:i18n("stitch"),
                     };
                     var buttonName=prefs.floatBar.butonOrder[index];
                     if(!buttonName){
@@ -23733,6 +25018,7 @@ ImgOps | https://imgops.com/#b#`;
                     buttons[buttonName]=child;
                     child.title=titleMap[buttonName];
                     child.classList.add('pv-float-bar-button-' + buttonName);
+                    child.style.zIndex = Math.max(1, prefs.floatBar.butonOrder.length - index);
                 });
 
 
@@ -23740,6 +25026,12 @@ ImgOps | https://imgops.com/#b#`;
 
 
                 var self=this;
+                document.addEventListener('click',function(e){
+                    if(self.ignoreEvents || e.pointerType === 'touch' || (e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents) || container.contains(e.target))return;
+                    self.hide();
+                    self.ignoreEvents=true;
+                    setTimeout(() => self.ignoreEvents=false,1000);
+                },true);
                 container.addEventListener('click',function(e){
                     var buttonType;
                     var target=e.target;
@@ -23856,9 +25148,20 @@ ImgOps | https://imgops.com/#b#`;
                     #pv-float-bar-container .pv-float-bar-button-download {\
                     background-image:url("'+ prefs.icons.download +'")!important;\
                     }\
+                    #pv-float-bar-container .pv-float-bar-button-stitch {\
+                    background-image:url("'+ prefs.icons.stitch +'")!important;\
+                    }\
                     ');
             },
             start:function(data){
+                data.pageUrl = data.pageUrl || location.href;
+                data.pageTitle = data.pageTitle || document.title;
+                const link = data.img && data.img.closest && data.img.closest('a[href]');
+                data.iPASrc = data.iPASrc || (link && link.href) || '';
+                if (stitcher && stitcher.selecting) {
+                    this.hide();
+                    return false;
+                }
 
                 if (data && data.type == "link") {
                     data.hide = true;
@@ -23995,10 +25298,20 @@ ImgOps | https://imgops.com/#b#`;
 
                 if (bodyStyle.position === "static") {
                     offsetParent = document.documentElement;
+                    bodyPosi = body.getBoundingClientRect();
+                    let docPosy = offsetParent.getBoundingClientRect();
+                    if (bodyPosi.top == docPosy.top && bodyPosi.left == docPosy.left && bodyPosi.bottom == docPosy.bottom && bodyPosi.right == docPosy.right) {
+                        bodyPosi = {
+                            top: -offsetParent.scrollTop,
+                            left: -offsetParent.scrollLeft,
+                            bottom: offsetParent.scrollHeight - offsetParent.scrollTop,
+                            right: offsetParent.scrollWidth - offsetParent.scrollLeft
+                        };
+                    }
                 } else {
                     offsetParent = body;
+                    bodyPosi = offsetParent.getBoundingClientRect();
                 }
-                bodyPosi = offsetParent.getBoundingClientRect();
 
 
                 var scrolled=getScrolled(offsetParent);
@@ -24102,6 +25415,7 @@ ImgOps | https://imgops.com/#b#`;
                 window.addEventListener('scroll',this._scrollHandler,true);
             },
             hide:function(){
+                target = null;
                 clearTimeout(this.showTimer);
                 this.floatBar.style.opacity=0.01;
                 this.shown=false;
@@ -24118,6 +25432,13 @@ ImgOps | https://imgops.com/#b#`;
             open:async function(e,buttonType){
                 if (!this.shown || !this.data || !this.data.imgSrc) return;
                 if (window.getSelection().toString()) return;
+                if (buttonType === 'stitch') {
+                    if (ImgWindowC.all && ImgWindowC.all.length) {
+                        ImgWindowC.all.slice(0).forEach(win => win.remove(true));
+                    }
+                    if (stitcher) stitcher.openSelect();
+                    return;
+                }
                 if (this.data.imgSrc.indexOf("blob:") === 0) {
                     let blobUrl = await getBase64FromBlobUrl(this.data.imgSrc);
                     if (blobUrl) {
@@ -24131,7 +25452,7 @@ ImgOps | https://imgops.com/#b#`;
                 }
                 if (buttonType === 'download' && !this.data.xhr) {
                     if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
-                    downloadImg(this.data.src || this.data.imgSrc, (this.data.img.title || this.data.img.alt), prefs.saveName);
+                    downloadImg(this.data.src || this.data.imgSrc, (this.data.img.title || this.data.img.alt), prefs.saveName, null, this.data);
                     e.stopPropagation();
                     e.preventDefault();
                     return;
@@ -24542,6 +25863,8 @@ ImgOps | https://imgops.com/#b#`;
 
             var ret = {
                 all: matchedRule.all,
+                pageUrl: img.ownerDocument.location ? img.ownerDocument.location.href : img.ownerDocument.baseURI,
+                pageTitle: img.ownerDocument.title,
                 src: src,                  // 得到的src
                 srcs: srcs,                // 多个 src，失败了会尝试下一个
                 type: type,                // 通过哪种方式得到的
@@ -24691,6 +26014,9 @@ ImgOps | https://imgops.com/#b#`;
                                     }
                                     if (site.description) {
                                         self.description = site.description;
+                                    }
+                                    if (site.saveName != null) {
+                                        self.saveName = site.saveName;
                                     }
                                     if (site.clickToOpen) {
                                         self.clickToOpen = site.clickToOpen;
@@ -24926,6 +26252,15 @@ ImgOps | https://imgops.com/#b#`;
         };
 
         var isFrame=window!=window.parent;
+        function isLargeFrame(){
+            try{
+                var topWin = window.top;
+                return window.innerWidth >= topWin.innerWidth * 0.5 &&
+                       window.innerHeight >= topWin.innerHeight * 0.5;
+            }catch(e){
+                return false;
+            }
+        }
         var topWindowValid;
         var frameSentData;
         var frameSentSuccessData;
@@ -24939,7 +26274,7 @@ ImgOps | https://imgops.com/#b#`;
                     switch(command){
                         case 'open':{
                             if (data.buttonType === 'download') {
-                                downloadImg(data.src, document.title, prefs.saveName);
+                                downloadImg(data.src, document.title, prefs.saveName, null, data.data);
                                 return;
                             }
                             var img=document.createElement('img');
@@ -25036,11 +26371,6 @@ ImgOps | https://imgops.com/#b#`;
             return _isunsafe;
         }
         function addPageScript() {
-
-            if(isunsafe())return;
-            var pageScript=document.createElement('script');
-            pageScript.id = 'picviewer-page-script';
-
             var pageScriptText=function(messageID){
                 var frameID=Math.random();
                 var frames={
@@ -25051,7 +26381,7 @@ ImgOps | https://imgops.com/#b#`;
                     var data=e.data;
                     if( !data || !data.messageID || data.messageID != messageID )return;//通信ID认证
                     var source=e.source;
-                    if(source===window){//来自contentscript,发送出去,或者干嘛。
+                    if(source===window || source===unsafeWindow){//来自contentscript,发送出去,或者干嘛。
                         if(data.to){
                             data.from=frameID;
                             frames[data.to].postMessage(data,'*');
@@ -25082,8 +26412,18 @@ ImgOps | https://imgops.com/#b#`;
                 },true)
             };
 
-            pageScript.textContent=createScript('(' + pageScriptText.toString() + ')('+ JSON.stringify(messageID) +')');
-            if(document.head)document.head.appendChild(pageScript);
+            try{
+                if(isunsafe()){
+                    pageScriptText(messageID);
+                }else{
+                    var pageScript=document.createElement('script');
+                    pageScript.id = 'picviewer-page-script';
+                    pageScript.textContent=createScript('(' + pageScriptText.toString() + ')('+ JSON.stringify(messageID) +')');
+                    if(document.head)document.head.appendChild(pageScript);
+                }
+            }catch(e){
+                console.debug("addPageScript function failed", e);
+            }
         }
 
         function clickToOpen(data){
@@ -25190,7 +26530,7 @@ ImgOps | https://imgops.com/#b#`;
             }, prefs.floatBar.showDelay || 0)
         }
 
-        function checkFloatBar(_target, type, canPreview, clientX, clientY, altKey) {
+        function checkFloatBar(_target, type, canPreview, clientX, clientY, altKey, composedTarget) {
             let target = _target;
             if (!target || target.id == "pv-float-bar-container" ||
                 (target.parentNode && (target.parentNode.id == "icons" || target.parentNode.className == "search-jumper-btn")) ||
@@ -25218,6 +26558,9 @@ ImgOps | https://imgops.com/#b#`;
                 }
             }
 
+            if (target.nodeName.toUpperCase() == 'IMG' && !target.naturalHeight) {
+                target = target.parentNode;
+            }
             // 扩展模式，检查前面一个是否为 img
             if (target.nodeName.toUpperCase() != 'IMG' && matchedRule.rules.length > 0 && matchedRule.ext) {
                 var _type = typeof matchedRule.ext;
@@ -25247,7 +26590,7 @@ ImgOps | https://imgops.com/#b#`;
             let bgReg = /.*url\(\s*["']?([^ad\s'"#].+?)["']?\s*\)([^'"]|$)/i;
             let bgRegLong = /^\s*url\(\s*["']?([^ad\s'"#].+?)["']?\s*\)([^'"]|$)/i;
             let result, targetBg, hasBg = node => {
-                if(node.nodeName.toUpperCase() == "HTML" || node.nodeName == "#document"){
+                if(/^(html|body|#document)$/i.test(node.nodeName) || node.nodeType != 1){
                     return false;
                 }
                 if (node.clientWidth <= prefs.floatBar.minSizeLimit.w || node.clientHeight <= prefs.floatBar.minSizeLimit.h) {
@@ -25415,17 +26758,18 @@ ImgOps | https://imgops.com/#b#`;
 
                         return;
                     }
+                    if (composedTarget && composedTarget.naturalHeight) target = composedTarget;
                     let found = false;
                     if (target.nodeName.toUpperCase() == "AREA") target = target.parentNode;
                     var broEle, broImg;
-                    if (target.nodeName.toUpperCase() != 'A' && target.parentNode && target.parentNode.style && !/flex|grid|table/.test(getComputedStyle(target.parentNode).display)) {
+                    if (target.parentNode && target.parentNode.style && !/flex|grid|table/.test(getComputedStyle(target.parentNode).display)) {
                         broEle = target.previousElementSibling;
                         while (broEle) {
                             if (broEle.offsetWidth && broEle.offsetWidth > target.offsetWidth>>1) {
                                 if (broEle.nodeName == "IMG") broImg = broEle;
                                 else if (broEle.nodeName == "PICTURE") broImg = broEle.querySelector("img");
                             }
-                            if (getComputedStyle(broEle).position !== "absolute") break;
+                            if (broEle.offsetWidth && broEle.offsetHeight && getComputedStyle(broEle).position !== "absolute") break;
                             broEle = broEle.previousElementSibling;
                         }
                         if (broEle == target) broEle = null;
@@ -25442,7 +26786,7 @@ ImgOps | https://imgops.com/#b#`;
                             if (broEle == target) broEle = null;
                         }
                     }
-                    if (target.children.length == 1 && !(target.textContent && target.textContent.trim()) && target.children[0].nodeName == "IMG") {
+                    if (target.children.length == 1 && !(target.textContent && target.textContent.trim()) && target.children[0].naturalHeight) {
                         target = target.children[0];
                         found = true;
                     } else if (prefs.floatBar.listenBg && hasBg(target)) {
@@ -25498,6 +26842,7 @@ ImgOps | https://imgops.com/#b#`;
                         let checkEle = target;
                         while(checkEle && !(checkEle.textContent && checkEle.textContent.trim()) && checkEle.children.length === 1) {
                             checkEle = checkEle.children[0];
+                            if (target.clientWidth && target.clientWidth > checkEle.clientWidth * 1.2) break;
                             if (checkEle.nodeName === "IMG") {
                                 target = checkEle;
                                 found = true;
@@ -25520,16 +26865,18 @@ ImgOps | https://imgops.com/#b#`;
                             }
                         }
                     }
-                    if (!found && target.children && target.children[0] && target.children[0].nodeName.toUpperCase() == 'IMG') {
-                        let img = target.children[0];
-                        while (img.nextElementSibling && img.nextElementSibling.nodeName.toUpperCase() == 'IMG') {
-                            img = img.nextElementSibling;
-                        }
-                        let rect = img.getBoundingClientRect();
+                    if (!found && target.children && target.children.length) {
+                        let img = target.querySelector("img");
+                        if (img) {
+                            while (img.nextElementSibling && img.nextElementSibling.nodeName.toUpperCase() == 'IMG') {
+                                img = img.nextElementSibling;
+                            }
+                            let rect = img.getBoundingClientRect();
 
-                        if (clientY >= rect.top && clientY <= rect.bottom && clientX >= rect.left  &&  clientX <= rect.right) {
-                            target = img;
-                            found = true;
+                            if (clientY >= rect.top && clientY <= rect.bottom && clientX >= rect.left  &&  clientX <= rect.right) {
+                                target = img;
+                                found = true;
+                            }
                         }
                     }
                     if (!found && document.elementsFromPoint) {
@@ -25772,8 +27119,9 @@ ImgOps | https://imgops.com/#b#`;
             }
         }
 
-        var checkFloatBarTimer, initMouse = false;
+        var checkFloatBarTimer, initMouse = false, composedTarget, checking = false, target, type, clientX, clientY, altKey;
         function globalMouseoverHandler(e) {
+            if (floatBar && floatBar.ignoreEvents) return;
             if (galleryMode) return;//库模式全屏中......
             if (e.target == ImgWindowC.overlayer) return;
             let canPreview = checkPreview(e);
@@ -25792,6 +27140,13 @@ ImgOps | https://imgops.com/#b#`;
                     }
                     return;
                 } else {
+                    if (checking) {
+                        setTimeout(() => {
+                            checking = false;
+                        }, 50);
+                        return;
+                    }
+                    checking = true;
                     if (!canPreview) return;
                     let target = e.target;
                     if (target.nodeName == "PICTURE"){
@@ -25801,12 +27156,34 @@ ImgOps | https://imgops.com/#b#`;
                 }
             }
             if (!initMouse) return;
+            if (e.type == "keydown") {
+                if (!target) return;
+            } else {
+                target = e.target;
+                type = e.type;
+                clientX = e.clientX;
+                clientY = e.clientY;
+                altKey = e.altKey;
+                if (e.type !== "mousemove") {
+                    let path = e && e.composedPath && e.composedPath();
+                    composedTarget = path && path[0];
+                }
+            }
             clearTimeout(checkFloatBarTimer);
             checkFloatBarTimer = setTimeout(function() {
-                if (!e || !e.target || !e.target.parentNode) return;
+                if (!target || !target.parentNode) return;
                 if (gallery && gallery.shown) return;
-                checkFloatBar(e.target, e.type, canPreview, e.clientX, e.clientY, e.altKey);
+                checkFloatBar(target, type, canPreview, clientX, clientY, altKey, composedTarget);
             }, 50);
+            if (e.target.shadowRoot) {
+                if (!e.target.shadowRoot.initListener) {
+                    e.target.shadowRoot.initListener = true;
+                    e.target.shadowRoot.addEventListener('mouseenter', (e) => {
+                        globalMouseoverHandler(e);
+                    }, true);
+                    e.target.shadowRoot.addEventListener('mousemove', globalMouseoverHandler, true);
+                }
+            }
         }
 
         var selectionClientRect, selectionStr, selectionChanging = false;
@@ -26051,6 +27428,7 @@ ImgOps | https://imgops.com/#b#`;
             return false;
         }
 
+        let keypressing = false;
         function keydown(event) {
 
             //if (ImgWindowC.showing) return;
@@ -26060,6 +27438,10 @@ ImgOps | https://imgops.com/#b#`;
             }
             var key = event.key;
             if(checkGlobalKeydown(event)){
+                if (!keypressing) {
+                    globalMouseoverHandler(event);
+                    keypressing = true;
+                }
                 if(prefs.floatBar.keys.enable && key==prefs.floatBar.keys.gallery){
                     openGallery();
                     event.stopPropagation();
@@ -26076,7 +27458,9 @@ ImgOps | https://imgops.com/#b#`;
             }
 
             if (event) {
-                if (event.ctrlKey || event.metaKey) return false;
+                if (event.ctrlKey || event.metaKey) {
+                    return false;
+                }
                 if (window.getSelection().toString()) return false;
             }
             if (floatBar && isKeyDownEffectiveTarget(event.target)) {
@@ -26091,6 +27475,7 @@ ImgOps | https://imgops.com/#b#`;
         }
 
         function keyup(event) {
+            keypressing = false;
             let isFuncKey = !event.isTrusted || event.key == 'Alt' || event.key == 'Control' || event.key == 'Meta';
             if(isFuncKey && (prefs.floatBar.globalkeys.type == "hold" || !checkPreview(event)) && (uniqueImgWin && !uniqueImgWin.removed)){
                 clearTimeout(checkFloatBarTimer);
@@ -26143,6 +27528,7 @@ ImgOps | https://imgops.com/#b#`;
             if (e.relatedTarget == ImgWindowC.overlayer) return;
             if(uniqueImgWin && !uniqueImgWin.removed){
                 if(checkPreview(e)){
+                    if (!uniqueImgWin.data.img || !uniqueImgWin.data.img.parentNode) return uniqueImgWin && uniqueImgWin.remove();
                     let showArea=uniqueImgWin.data.img.getBoundingClientRect();
                     if(e.clientX < showArea.left + 20 ||
                       e.clientX > showArea.right - 20 ||
@@ -26220,7 +27606,7 @@ ImgOps | https://imgops.com/#b#`;
         GM_config.init({
             id: 'pv-prefs',
             title: GM_config.create('a', {
-                href: 'https://greasyfork.org/scripts/24204-picviewer-ce',
+                href: 'https://pv.hoothin.com/',
                 target: '_blank',
                 textContent: 'Picviewer CE+ '+i18n("config"),
                 title: i18n("openHomePage")
@@ -26250,6 +27636,8 @@ ImgOps | https://imgops.com/#b#`;
                 "#pv-prefs .section_header_holder { padding-right: 10px; }",
                 "#pv-prefs textarea { width: 100%; }",
                 "#pv-prefs .nav-tabs { white-space: nowrap; width: fit-content; max-width: 100%; margin: 20 auto; display: flex; overflow-x: auto; overflow-y: visible; }",
+                "#pv-prefs_buttons_holder { position: fixed; bottom: 0; width: 100%; right: 10px; background: #EEE; }",
+                "#pv-prefs_wrapper { padding-bottom: 70px; }"
             ].join('\n'),
             fields: {
                 // 浮动工具栏
@@ -26845,7 +28233,7 @@ ImgOps | https://imgops.com/#b#`;
                     label: i18n("saveName"),
                     type: 'select',
                     options: {
-                        0: i18n("default"),
+                        0: i18nData.saveNameUrlFirst || i18n("default"),
                         1: i18n("textFirst"),
                         2: i18n("onlyUrl"),
                         3: i18n("urlAndText")
@@ -26885,6 +28273,9 @@ ImgOps | https://imgops.com/#b#`;
             },
             events: {
                 open: async function(doc, win, frame) {
+                    if (localStorage && localStorage.getItem && localStorage.getItem('picviewerCE.config.curTab') === null) {
+                        localStorage.setItem('picviewerCE.config.curTab', 4);
+                    }
                     isConfigOpen = true;
                     let saveBtn = doc.querySelector("#"+this.id+"_saveBtn");
                     let closeBtn = doc.querySelector("#"+this.id+"_closeBtn");
@@ -26942,7 +28333,8 @@ ImgOps | https://imgops.com/#b#`;
                                             node: "a",
                                             text: "Hoothin",
                                             attr: {
-                                                "href": "mailto:rixixi@gmail.com"
+                                                href: "https://www.hoothin.com/",
+                                                target: "_blank"
                                             }
                                         },
                                         {
@@ -27063,6 +28455,12 @@ ImgOps | https://imgops.com/#b#`;
         }
         _GM_registerMenuCommand(i18n("openConfig"), openPrefs);
         _GM_registerMenuCommand(i18n("openGallery"), openGallery);
+        _GM_registerMenuCommand(i18n("stitch"), () => {
+            if (ImgWindowC.all && ImgWindowC.all.length) {
+                ImgWindowC.all.slice(0).forEach(win => win.remove(true));
+            }
+            if (stitcher) stitcher.openSelect();
+        });
         _GM_registerMenuCommand(i18n("hideIcon") + (hideIcon ? "☑️" : ""), () => {
             hideIcon=!hideIcon;
             storage.setListItem("hideIcon", location.hostname, hideIcon);
@@ -27072,6 +28470,30 @@ ImgOps | https://imgops.com/#b#`;
                 document.head.removeChild(hideIconStyle);
             }
         });
+        function buildDisableKeyPattern() {
+            let originPattern = location.origin.replace(/^https?/, "https?").replace(/\./g, "\\.");
+            let pathBase = location.pathname.replace(/[^\/]*$/, "");
+            return "^" + originPattern + pathBase;
+        }
+        function isDisableKeyPatternMatched() {
+            let pattern = buildDisableKeyPattern();
+            let list = normalizeDisableKeySites(prefs.floatBar.disableKeySites);
+            return list.indexOf(pattern) !== -1;
+        }
+        _GM_registerMenuCommand(
+            isDisableKeyPatternMatched() ? i18n("restoreKeyForHost") : i18n("disableKeyForHost"),
+            () => {
+                let pattern = buildDisableKeyPattern();
+                let list = normalizeDisableKeySites(prefs.floatBar.disableKeySites);
+                if (list.indexOf(pattern) === -1) {
+                    list.unshift(pattern);
+                    saveDisableKeySites(list);
+                } else {
+                    let nextList = list.filter(item => item !== pattern);
+                    saveDisableKeySites(nextList);
+                }
+            }
+        );
         _GM_registerMenuCommand(i18n("ruleRequest"), () => {
             _GM_openInTab("https://github.com/hoothin/UserScripts/issues/new?labels=Picviewer%20CE%2B&template=custom-rule-request.md&title=Request%20Picviewer%20CE%2B%20support%20for%20" + location.hostname, {active:true});
         });
@@ -27113,7 +28535,7 @@ ImgOps | https://imgops.com/#b#`;
         var configStyle = document.createElement("style");
         configStyle.textContent = "#pv-prefs { display: initial; }";
         configStyle.type = 'text/css';
-        if (location.hostname == "hoothin.github.io" && location.pathname == "/UserScripts/Picviewer%20CE+/") {
+        if ((location.hostname == "hoothin.github.io" && location.pathname == "/UserScripts/Picviewer%20CE+/") || (location.hostname == "pv.hoothin.com" && location.pathname.indexOf("open-settings") !== -1)) {
             openPrefs();
         } else if (location.hostname == "hoothin.github.io" && location.pathname == "/UserScripts/Picviewer%20CE+/gallery.html") {
             let gallery = new GalleryC();
@@ -27164,19 +28586,47 @@ ImgOps | https://imgops.com/#b#`;
         }
 
         // 注册按键
-        let disableKey = false;
-        if (prefs.floatBar.disableKeySites) {
-            let sitesArr = prefs.floatBar.disableKeySites.split("\n");
-            for(let s = 0; s < sitesArr.length; s++) {
-                let siteReg = sitesArr[s].trim();
-                if (new RegExp(siteReg).test(_URL)) {
-                    disableKey = true;
-                    break;
+        function normalizeDisableKeySites(value) {
+            if (!value) return [];
+            return value.split("\n").map(s => s.trim()).filter(Boolean);
+        }
+
+        function isKeyDisabledForUrl(url, host, list) {
+            for (let i = 0; i < list.length; i++) {
+                let siteReg = list[i];
+                try {
+                    let reg = new RegExp(siteReg);
+                    if (reg.test(url) || reg.test(host)) return true;
+                } catch (e) {
                 }
             }
+            return false;
         }
-        if (!disableKey) {
-            document.addEventListener('keydown', keydown, true);
+
+        let keydownBound = false;
+        function updateKeydownListener() {
+            let list = normalizeDisableKeySites(prefs.floatBar.disableKeySites);
+            let disableKey = isKeyDisabledForUrl(_URL, location.hostname, list);
+            if (!disableKey && !keydownBound) {
+                document.addEventListener('keydown', keydown, true);
+                keydownBound = true;
+            } else if (disableKey && keydownBound) {
+                document.removeEventListener('keydown', keydown, true);
+                keydownBound = false;
+            }
+        }
+        updateKeydownListener();
+
+        function saveDisableKeySites(list) {
+            let value = list.join("\n");
+            prefs.floatBar.disableKeySites = value;
+            if (GM_config && GM_config.set) {
+                GM_config.set('floatBar.disableKeySites', value);
+                let field = GM_config.fields && GM_config.fields['floatBar.disableKeySites'];
+                if (field && field.node) field.node.value = value;
+                GM_config.save();
+            }
+            updateKeydownListener();
         }
 
         let canImport = false;
@@ -27214,6 +28664,7 @@ ImgOps | https://imgops.com/#b#`;
         }
 
         function openPrefs() {
+            if (window.top != window.self) return;
             let fieldsSearchData = GM_config.fields["gallery.searchData"];
             if (fieldsSearchData && fieldsSearchData.value) {
                 fieldsSearchData.value = fieldsSearchData.value.replace(/&amp;/g, "&").replace(/&gt;/g, ">").replace(/&lt;/g, "<").replace(/&/g, "&amp;").replace(/>/g, "&gt;").replace(/</g, "&lt;");
@@ -27228,7 +28679,7 @@ ImgOps | https://imgops.com/#b#`;
 
             setTimeout(()=>{
                 if (GM_config.frame && GM_config.frame.contentDocument.body.innerHTML === "") {
-                    _GM_openInTab("https://hoothin.github.io/UserScripts/Picviewer%20CE+/", {active:true});
+                    _GM_openInTab("https://pv.hoothin.com/open-settings", {active:true});
                     return;
                 }
                 if (GM_config.frame && GM_config.frame.style && GM_config.frame.style.display == "none") {
@@ -27264,11 +28715,9 @@ ImgOps | https://imgops.com/#b#`;
                 }
             });
             try {
-                if (localStorage && localStorage.setItem) {
-                    if (!storage.getItem('inited')) {
-                        localStorage.setItem('picviewerCE.config.curTab', 4);
-                        storage.setItem('inited', true);
-                    }
+                if (!storage.getItem('inited')) {
+                    _GM_openInTab("https://pv.hoothin.com/first-run", {active:true});
+                    storage.setItem('inited', true);
                 }
             } catch(e) {}
             if (typeof prefs.gallery.formatConversion == 'undefined') {
@@ -27406,7 +28855,7 @@ ImgOps | https://imgops.com/#b#`;
     }
 
     function setSearchState(words, imgState){
-        if (imgState) imgState.innerHTML=createHTML(words);
+        if (imgState) setHTML(imgState, words);
     }
 
     var searchSort=["Tineye","Google","Baidu"];

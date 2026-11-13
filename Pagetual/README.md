@@ -1,8 +1,8 @@
-[☯️](https://greasyfork.org/scripts/438684 "Install from greasyfork")東方永頁機 [v.1.9.37.123](https://hoothin.github.io/UserScripts/Pagetual/pagetual.user.js "Latest version")
+[☯️](https://greasyfork.org/scripts/438684 "Install from greasyfork")東方永頁機 [v.1.9.37.134](https://hoothin.github.io/UserScripts/Pagetual/pagetual.user.js "Latest version")
 ==
 *Pagetual - Perpetual pages. Auto loading paginated web pages for 90% of all web sites !*
 
-<a name="otherconfig" title="For restricted environment" href="https://pagetual.hoothin.com/en/rule.html"><strong>🔧CONFIGURATION PAGE</strong></a>
+<a name="otherconfig" title="For restricted environment" href="https://pagetual.hoothin.com/rule.html"><strong>🔧CONFIGURATION PAGE</strong></a>
 
 <p name="click2import"></p>
 <pre name="pagetual">
@@ -30,10 +30,7 @@ https://raw.githubusercontent.com/hoothin/UserScripts/master/Pagetual/pagetualRu
         <th colspan="3"><a href="mailto:rixixi@gmail.com">Send 📧email</a></th>
     </tr>
     <tr>
-        <th colspan="3">Made with ❤️ by <a href="https://github.com/hoothin">Hoothin</a></th>
-    </tr>
-    <tr>
-        <th colspan="5"><a href="https://pagetual.hoothin.com/sponsors.svg"><img style="" wmode="transparent" id="sponsors" src="https://pagetual.hoothin.com/sponsors.svg?2023.12.9"></a></th>
+        <th colspan="3"><img width="1000" height="1" /><br>Made with ❤️ by <a href="https://github.com/hoothin">Hoothin</a></th>
     </tr>
 </table>
 

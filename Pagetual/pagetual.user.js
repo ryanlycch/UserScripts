@@ -31,7 +31,7 @@
 // @name:da      Pagetual
 // @name:fr-CA   Pagetual
 // @namespace    hoothin
-// @version      1.9.37.123
+// @version      1.9.37.134
 // @description  Perpetual pages - powerful auto-pager script. Auto fetching next paginated web pages and inserting into current page for infinite scroll. Support thousands of web sites without any rule.
 // @description:zh-CN  终极自动翻页 - 加载并拼接下一分页内容至当前页尾，智能适配任意网页
 // @description:zh-TW  終極自動翻頁 - 加載並拼接下一分頁內容至當前頁尾，智能適配任意網頁
@@ -137,6 +137,9 @@
         if (document.body && getComputedStyle(document.body).display === 'none') {
             document.body.style.display = 'block';
         }
+        Element.prototype.scrollIntoView = function() {
+            console.log('ScrollIntoView blocked.');
+        };
         return;
     }
 
@@ -153,7 +156,7 @@
     }
 
     const noRuleTest = false;
-    const lang = navigator.appName === "Netscape" ? navigator.language : navigator.userLanguage;
+    var langName = navigator.appName === "Netscape" ? navigator.language : navigator.userLanguage;
     const langData = [
         {
             // English translation update by github.com/https433, admin@abby0666.xyz.
@@ -203,6 +206,7 @@
                 turnRate: "Turn the next page when it's less than 【X】 times page height from the footer",
                 inputPageNum: "Enter page number to jump",
                 enableHistory: "Write browsing history after page turning",
+                autopagerizeEvents: "Trigger AutoPagerize compatibility events",
                 enableHistoryAfterInsert: "Write browsing history immediately after splicing, otherwise write after browsing",
                 contentVisibility: "Automatically switch content-visibility to improve rendering performance",
                 initRun: "Turn pages immediately after opening",
@@ -327,6 +331,7 @@
                 turnRate: "바닥글로부터 페이지 높이의 【X】배 미만일 때 다음 페이지로 넘기기",
                 inputPageNum: "이동할 페이지 번호를 입력하세요",
                 enableHistory: "페이지 넘김 후 방문 기록 저장",
+                autopagerizeEvents: "AutoPagerize 호환 이벤트 발생",
                 enableHistoryAfterInsert: "페이지 결합 직후 방문 기록 저장, 그렇지 않으면 탐색 후 저장",
                 contentVisibility: "렌더링 성능 향상을 위해 content-visibility 자동 전환",
                 initRun: "페이지 열람 직후 자동 넘김 시작",
@@ -451,6 +456,7 @@
                 turnRate: "Blättern zur nächsten Seite, wenn sie weniger als 【X】 Mal die Seitenshöhe vom Fußbereich entfernt ist",
                 inputPageNum: "Seitenzahl eingeben, um zu springen",
                 enableHistory: "Browserverlauf nach dem Blättern aufzeichnen",
+                autopagerizeEvents: "AutoPagerize-Kompatibilitätsereignisse auslösen",
                 enableHistoryAfterInsert: "Browserverlauf sofort nach dem Einfügen aufzeichnen, andernfalls nach dem Browsen aufzeichnen",
                 contentVisibility: "Inhaltssichtbarkeit automatisch umschalten, um die Render-Leistung zu verbessern",
                 initRun: "Seiten sofort nach dem Öffnen blättern",
@@ -575,6 +581,7 @@
                 turnRate: "เปลี่ยนหน้าถัดไปเมื่ออยู่ห่างจากส่วนท้ายน้อยกว่า【X】เท่าของความสูงของหน้า",
                 inputPageNum: "ป้อนหมายเลขหน้าเพื่อข้ามไป",
                 enableHistory: "เขียนประวัติการเข้าชมหลังจากการเปลี่ยนหน้า",
+                autopagerizeEvents: "ส่งเหตุการณ์ที่เข้ากันได้กับ AutoPagerize",
                 enableHistoryAfterInsert: "เขียนประวัติการเข้าชมทันทีหลังจากต่อเข้าด้วยกัน มิฉะนั้นจะเขียนหลังจากการเข้าชม",
                 contentVisibility: "สลับ content-visibility โดยอัตโนมัติเพื่อปรับปรุงประสิทธิภาพการเรนเดอร์",
                 initRun: "เปลี่ยนหน้าทันทีหลังจากเปิด",
@@ -699,6 +706,7 @@
                 turnRate: "Snu til neste side når det er mindre enn 【X】 ganger sidehøyden fra bunnteksten",
                 inputPageNum: "Skriv inn sidetall for å hoppe",
                 enableHistory: "Skriv nettleserlogg etter sidevending",
+                autopagerizeEvents: "Utløs AutoPagerize-kompatible hendelser",
                 enableHistoryAfterInsert: "Skriv nettleserlogg umiddelbart etter spleising, ellers skriv etter surfing",
                 contentVisibility: "Bytt automatisk innholdssynlighet for å forbedre gjengivelsesytelsen",
                 initRun: "Snu sider umiddelbart etter åpning",
@@ -823,6 +831,7 @@
                 turnRate: "Vänd till nästa sida när det är mindre än 【X】 gånger sidhöjden från sidfoten",
                 inputPageNum: "Ange sidnummer för att hoppa",
                 enableHistory: "Skriv webbhistorik efter sidvändning",
+                autopagerizeEvents: "Utlös AutoPagerize-kompatibla händelser",
                 enableHistoryAfterInsert: "Skriv webbhistorik omedelbart efter sammanfogning, annars skriv efter surfning",
                 contentVisibility: "Växla automatiskt innehållssynlighet för att förbättra renderingsprestanda",
                 initRun: "Vänd sidor omedelbart efter öppning",
@@ -947,6 +956,7 @@
                 turnRate: "Окрените следећу страницу када је мање од 【X】 пута висине странице од подножја",
                 inputPageNum: "Унесите број странице за скок",
                 enableHistory: "Упиши историју прегледања након окретања странице",
+                autopagerizeEvents: "Покрени догађаје компатибилне са AutoPagerize",
                 enableHistoryAfterInsert: "Упиши историју прегледања одмах након спајања, у супротном упиши након прегледања",
                 contentVisibility: "Аутоматски промени видљивост садржаја да би се побољшале перформансе приказивања",
                 initRun: "Окрени странице одмах након отварања",
@@ -1071,6 +1081,7 @@
                 turnRate: "Otočte na ďalšiu stránku, keď je menej ako 【X】 násobok výšky stránky od pätičky",
                 inputPageNum: "Zadajte číslo stránky na preskočenie",
                 enableHistory: "Zapísať históriu prehliadania po otočení stránky",
+                autopagerizeEvents: "Spúšťať udalosti kompatibilné s AutoPagerize",
                 enableHistoryAfterInsert: "Zapísať históriu prehliadania ihneď po spojení, inak zapísať po prehliadaní",
                 contentVisibility: "Automaticky prepínať viditeľnosť obsahu na zlepšenie výkonu vykresľovania",
                 initRun: "Otočiť stránky ihneď po otvorení",
@@ -1195,6 +1206,7 @@
                 turnRate: "Lapozzon a következő oldalra, ha a lábléctől mért távolság kevesebb, mint az oldal magasságának 【X】-szerese",
                 inputPageNum: "Adja meg az ugrani kívánt oldalszámot",
                 enableHistory: "Böngészési előzmények írása lapozás után",
+                autopagerizeEvents: "AutoPagerize-kompatibilis események kiváltása",
                 enableHistoryAfterInsert: "Böngészési előzmények írása azonnal az illesztés után, egyébként a böngészés után",
                 contentVisibility: "A content-visibility automatikus váltása a renderelési teljesítmény javítása érdekében",
                 initRun: "Oldalak lapozása azonnal a megnyitás után",
@@ -1319,6 +1331,7 @@
                 turnRate: "Întoarceți la pagina următoare când este mai puțin de 【X】 ori înălțimea paginii de la subsol",
                 inputPageNum: "Introduceți numărul paginii pentru a sări",
                 enableHistory: "Scrieți istoricul de navigare după întoarcerea paginii",
+                autopagerizeEvents: "Declanșați evenimente compatibile cu AutoPagerize",
                 enableHistoryAfterInsert: "Scrieți istoricul de navigare imediat după îmbinare, altfel scrieți după navigare",
                 contentVisibility: "Comutați automat vizibilitatea conținutului pentru a îmbunătăți performanța de randare",
                 initRun: "Întoarceți paginile imediat după deschidere",
@@ -1443,6 +1456,7 @@
                 turnRate: "Vaihda seuraavalle sivulle, kun se on alle 【X】 kertaa sivun korkeuden päässä alatunnisteesta",
                 inputPageNum: "Syötä sivunumero siirtyäksesi",
                 enableHistory: "Kirjoita selaushistoria sivunvaihdon jälkeen",
+                autopagerizeEvents: "Lähetä AutoPagerize-yhteensopivia tapahtumia",
                 enableHistoryAfterInsert: "Kirjoita selaushistoria heti liittämisen jälkeen, muuten kirjoita selauksen jälkeen",
                 contentVisibility: "Vaihda automaattisesti sisällön näkyvyyttä parantaaksesi renderöintisuorituskykyä",
                 initRun: "Vaihda sivuja heti avaamisen jälkeen",
@@ -1567,6 +1581,7 @@
                 turnRate: "Μετάβαση στην επόμενη σελίδα όταν απέχει λιγότερο από 【X】 φορές το ύψος της σελίδας από το υποσέλιδο",
                 inputPageNum: "Εισαγάγετε τον αριθμό σελίδας για μετάβαση",
                 enableHistory: "Εγγραφή ιστορικού περιήγησης μετά την αλλαγή σελίδας",
+                autopagerizeEvents: "Ενεργοποίηση συμβάντων συμβατών με AutoPagerize",
                 enableHistoryAfterInsert: "Εγγραφή ιστορικού περιήγησης αμέσως μετά τη συγκόλληση, διαφορετικά εγγραφή μετά την περιήγηση",
                 contentVisibility: "Αυτόματη εναλλαγή της ορατότητας περιεχομένου για βελτίωση της απόδοσης απόδοσης",
                 initRun: "Αλλαγή σελίδων αμέσως μετά το άνοιγμα",
@@ -1691,6 +1706,7 @@
                 turnRate: "Turnu la sekvan paĝon kiam ĝi estas malpli ol 【X】 fojojn la paĝa alteco de la piedlinio",
                 inputPageNum: "Enigu paĝan numeron por salti",
                 enableHistory: "Skribi foliumhistorion post paĝo-turnado",
+                autopagerizeEvents: "Eligi eventojn kongruajn kun AutoPagerize",
                 enableHistoryAfterInsert: "Skribi foliumhistorion tuj post kunigo, alie skribi post foliumado",
                 contentVisibility: "Aŭtomate baskuligi enhavan videblecon por plibonigi bildigan rendimenton",
                 initRun: "Turni paĝojn tuj post malfermo",
@@ -1815,6 +1831,7 @@
                 turnRate: "Превъртете на следващата страница, когато е на по-малко от 【X】 пъти височината на страницата от долния колонтитул",
                 inputPageNum: "Въведете номер на страница за прескачане",
                 enableHistory: "Записване на историята на сърфиране след прелистване на страница",
+                autopagerizeEvents: "Задействане на събития, съвместими с AutoPagerize",
                 enableHistoryAfterInsert: "Записване на историята на сърфиране веднага след снаждане, в противен случай записване след сърфиране",
                 contentVisibility: "Автоматично превключване на видимостта на съдържанието за подобряване на производителността на изобразяване",
                 initRun: "Превъртане на страници веднага след отваряне",
@@ -1939,6 +1956,7 @@
                 turnRate: "Otočte na další stránku, když je méně než 【X】 násobek výšky stránky od zápatí",
                 inputPageNum: "Zadejte číslo stránky pro skok",
                 enableHistory: "Zapsat historii procházení po otočení stránky",
+                autopagerizeEvents: "Spouštět události kompatibilní s AutoPagerize",
                 enableHistoryAfterInsert: "Zapsat historii procházení ihned po spojení, jinak zapsat po procházení",
                 contentVisibility: "Automaticky přepínat viditelnost obsahu pro zlepšení výkonu vykreslování",
                 initRun: "Otočit stránky ihned po otevření",
@@ -2063,6 +2081,7 @@
                 turnRate: "Chuyển sang trang tiếp theo khi còn cách chân trang chưa đến 【X】 lần chiều cao trang",
                 inputPageNum: "Nhập số trang để chuyển đến",
                 enableHistory: "Ghi lại lịch sử duyệt web sau khi chuyển trang",
+                autopagerizeEvents: "Phát sự kiện tương thích với AutoPagerize",
                 enableHistoryAfterInsert: "Ghi lại lịch sử duyệt web ngay sau khi ghép nối, nếu không thì ghi lại sau khi duyệt",
                 contentVisibility: "Tự động chuyển đổi khả năng hiển thị nội dung để cải thiện hiệu suất hiển thị",
                 initRun: "Chuyển trang ngay sau khi mở",
@@ -2187,6 +2206,7 @@
                 turnRate: "Przewróć na następną stronę, gdy odległość od stopki jest mniejsza niż 【X】-krotność wysokości strony",
                 inputPageNum: "Wprowadź numer strony, aby przejść",
                 enableHistory: "Zapisuj historię przeglądania po przewróceniu strony",
+                autopagerizeEvents: "Wywołuj zdarzenia zgodne z AutoPagerize",
                 enableHistoryAfterInsert: "Zapisuj historię przeglądania natychmiast po połączeniu, w przeciwnym razie zapisuj po przeglądaniu",
                 contentVisibility: "Automatycznie przełączaj widoczność zawartości, aby poprawić wydajność renderowania",
                 initRun: "Przewracaj strony natychmiast po otwarciu",
@@ -2311,6 +2331,7 @@
                 turnRate: "Перегорніть на наступну сторінку, коли до нижнього колонтитула залишиться менше 【X】 висот сторінки",
                 inputPageNum: "Введіть номер сторінки для переходу",
                 enableHistory: "Записувати історію переглядів після перегортання сторінки",
+                autopagerizeEvents: "Надсилати події, сумісні з AutoPagerize",
                 enableHistoryAfterInsert: "Записувати історію переглядів одразу після з'єднання, інакше записувати після перегляду",
                 contentVisibility: "Автоматично перемикати видимість вмісту для покращення продуктивності рендерингу",
                 initRun: "Перегортати сторінки одразу після відкриття",
@@ -2435,6 +2456,7 @@
                 turnRate: "Altbilgiden sayfa yüksekliğinin 【X】 katından daha az olduğunda sonraki sayfaya geçin",
                 inputPageNum: "Atlamak için sayfa numarasını girin",
                 enableHistory: "Sayfa çevirdikten sonra tarama geçmişini yaz",
+                autopagerizeEvents: "AutoPagerize uyumlu olayları tetikle",
                 enableHistoryAfterInsert: "Birleştirmeden hemen sonra tarama geçmişini yaz, aksi takdirde taramadan sonra yaz",
                 contentVisibility: "Oluşturma performansını iyileştirmek için içerik görünürlüğünü otomatik olarak değiştir",
                 initRun: "Açtıktan hemen sonra sayfaları çevir",
@@ -2559,6 +2581,7 @@
                 turnRate: "Sla de volgende pagina om wanneer deze minder dan 【X】 keer de paginahoogte van de voettekst is",
                 inputPageNum: "Voer paginanummer in om te springen",
                 enableHistory: "Schrijf browsegeschiedenis na het omslaan van de pagina",
+                autopagerizeEvents: "AutoPagerize-compatibele gebeurtenissen activeren",
                 enableHistoryAfterInsert: "Schrijf browsegeschiedenis onmiddellijk na het splitsen, anders schrijven na het browsen",
                 contentVisibility: "Schakel automatisch de zichtbaarheid van inhoud om de renderprestaties te verbeteren",
                 initRun: "Sla pagina's onmiddellijk na het openen om",
@@ -2683,6 +2706,7 @@
                 turnRate: "Vend til næste side, når den er mindre end 【X】 gange sidehøjden fra sidefoden",
                 inputPageNum: "Indtast sidetal for at hoppe",
                 enableHistory: "Skriv browserhistorik efter sidevending",
+                autopagerizeEvents: "Udløs AutoPagerize-kompatible hændelser",
                 enableHistoryAfterInsert: "Skriv browserhistorik umiddelbart efter splejsning, ellers skriv efter browsing",
                 contentVisibility: "Skift automatisk indholdssynlighed for at forbedre gengivelsesydelsen",
                 initRun: "Vend sider umiddelbart efter åbning",
@@ -2807,6 +2831,7 @@
                 turnRate: "Passer à la page suivante lorsqu'elle est à moins de 【X】 fois la hauteur de la page du pied de page",
                 inputPageNum: "Entrez le numéro de page pour y accéder",
                 enableHistory: "Inscrire l'historique de navigation après le changement de page",
+                autopagerizeEvents: "Déclencher les événements compatibles avec AutoPagerize",
                 enableHistoryAfterInsert: "Inscrire l'historique de navigation immédiatement après la jonction, sinon après la navigation",
                 contentVisibility: "Basculer automatiquement content-visibility pour améliorer les performances de rendu",
                 initRun: "Changer de page immédiatement après l'ouverture",
@@ -2931,6 +2956,7 @@
                 turnRate: "Buka halaman berikutnya saat jarak dari footer kurang dari 【X】 kali tinggi halaman",
                 inputPageNum: "Masukkan nomor halaman untuk melompat",
                 enableHistory: "Tulis riwayat penjelajahan setelah membalik halaman",
+                autopagerizeEvents: "Picu peristiwa yang kompatibel dengan AutoPagerize",
                 enableHistoryAfterInsert: "Tulis riwayat penjelajahan segera setelah penyambungan, jika tidak, tulis setelah menjelajah",
                 contentVisibility: "Secara otomatis mengganti content-visibility untuk meningkatkan kinerja rendering",
                 initRun: "Balik halaman segera setelah dibuka",
@@ -3056,6 +3082,7 @@
                 turnRate: "Mudar para a próxima página quando estiver a menos de 【X】 vezes a altura da página do rodapé",
                 inputPageNum: "Digite o número da página para pular",
                 enableHistory: "Gravar histórico de navegação após virar a página",
+                autopagerizeEvents: "Disparar eventos compatíveis com AutoPagerize",
                 enableHistoryAfterInsert: "Gravar histórico de navegação imediatamente após a inclusão, caso contrário, gravar após a navegação",
                 contentVisibility: "Alternar automaticamente a visibilidade do conteúdo para melhorar o desempenho de renderização",
                 initRun: "Virar páginas imediatamente após a abertura",
@@ -3180,6 +3207,7 @@
                 turnRate: "Passer à la page suivante lorsqu'elle est à moins de 【X】 fois la hauteur de la page du pied de page",
                 inputPageNum: "Entrez le numéro de page pour y accéder",
                 enableHistory: "Inscrire l'historique de navigation après le changement de page",
+                autopagerizeEvents: "Déclencher les événements compatibles avec AutoPagerize",
                 enableHistoryAfterInsert: "Inscrire l'historique de navigation immédiatement après la jonction, sinon après la navigation",
                 contentVisibility: "Basculer automatiquement content-visibility pour améliorer les performances de rendu",
                 initRun: "Changer de page immédiatement après l'ouverture",
@@ -3304,6 +3332,7 @@
                 turnRate: "Gira alla pagina successiva quando la distanza dal fondo è inferiore a 【X】 volte l'altezza della pagina",
                 inputPageNum: "Inserisci il numero di pagina a cui saltare",
                 enableHistory: "Scrivi la cronologia di navigazione dopo aver girato pagina",
+                autopagerizeEvents: "Attiva eventi compatibili con AutoPagerize",
                 enableHistoryAfterInsert: "Scrivi la cronologia subito dopo l'unione, altrimenti dopo la navigazione",
                 contentVisibility: "Cambia automaticamente content-visibility per migliorare le prestazioni di rendering",
                 initRun: "Inizia a girare le pagine subito dopo l'apertura",
@@ -3429,6 +3458,7 @@
                 turnRate: "Pasar a la siguiente página cuando esté a menos de 【X】 veces la altura de la página desde el pie de página",
                 inputPageNum: "Ingrese el número de página para saltar",
                 enableHistory: "Escribir historial de navegación después de pasar la página",
+                autopagerizeEvents: "Activar eventos compatibles con AutoPagerize",
                 enableHistoryAfterInsert: "Escribir historial de navegación inmediatamente después de unir, de lo contrario escribir después de navegar",
                 contentVisibility: "Cambiar automáticamente la visibilidad del contenido para mejorar el rendimiento de renderización",
                 initRun: "Pasar páginas inmediatamente después de abrir",
@@ -3555,6 +3585,7 @@
                 turnRate: "%D8%A7%D9%84%D8%A7%D9%86%D8%AA%D9%82%D8%A7%D9%84%20%D9%84%D9%84%D8%B5%D9%81%D8%AD%D8%A9%20%D8%A7%D9%84%D8%AA%D8%A7%D9%84%D9%8A%D8%A9%20%D8%B9%D9%86%D8%AF%D9%85%D8%A7%20%D8%AA%D9%83%D9%88%D9%86%20%D8%A7%D9%84%D9%85%D8%B3%D8%A7%D9%81%D8%A9%20%D8%A3%D9%82%D9%84%20%D9%85%D9%86%20%E3%80%90X%E3%80%91%20%D9%85%D8%B1%D8%A7%D8%AA%20%D8%A7%D8%B1%D8%AA%D9%81%D8%A7%D8%B9%20%D8%A7%D9%84%D8%B5%D9%81%D8%AD%D8%A9%20%D9%85%D9%86%20%D8%A7%D9%84%D8%AA%D8%B0%D9%8A%D9%8A%D9%84",
                 inputPageNum: "%D8%A3%D8%AF%D8%AE%D9%84%20%D8%B1%D9%82%D9%85%20%D8%A7%D9%84%D8%B5%D9%81%D8%AD%D8%A9%20%D9%84%D9%84%D8%A7%D9%86%D8%AA%D9%82%D8%A7%D9%84",
                 enableHistory: "%D9%83%D8%AA%D8%A7%D8%A8%D8%A9%20%D8%B3%D8%AC%D9%84%20%D8%A7%D9%84%D8%AA%D8%B5%D9%81%D8%AD%20%D8%A8%D8%B9%D8%AF%20%D8%AA%D8%AD%D9%88%D9%8A%D9%84%20%D8%A7%D9%84%D8%B5%D9%81%D8%AD%D8%A9",
+                autopagerizeEvents: "%D8%A5%D8%B7%D9%84%D8%A7%D9%82%20%D8%A3%D8%AD%D8%AF%D8%A7%D8%AB%20%D9%85%D8%AA%D9%88%D8%A7%D9%81%D9%82%D8%A9%20%D9%85%D8%B9%20AutoPagerize",
                 enableHistoryAfterInsert: "%D9%83%D8%AA%D8%A7%D8%A8%D8%A9%20%D8%B3%D8%AC%D9%84%20%D8%A7%D9%84%D8%AA%D8%B5%D9%81%D8%AD%20%D9%81%D9%88%D8%B1%D9%8B%D8%A7%20%D8%A8%D8%B9%D8%AF%20%D8%A7%D9%84%D8%AF%D9%85%D8%AC%D8%8C%20%D8%A3%D9%88%20%D8%A8%D8%B9%D8%AF%20%D8%A7%D9%84%D8%AA%D8%B5%D9%81%D8%AD",
                 contentVisibility: "%D8%A7%D9%84%D8%AA%D9%86%D9%82%D9%84%20%D8%A7%D9%84%D8%AA%D9%84%D9%82%D8%A7%D8%A6%D9%8A%20%D9%84%D8%B1%D8%A4%D9%8A%D8%A9%20%D8%A7%D9%84%D9%85%D8%AD%D8%AA%D9%88%D9%89,%20%D9%84%D8%AA%D8%AD%D8%B3%D9%8A%D9%86%20%D8%A3%D8%AF%D8%A7%D8%A1%20%D8%A7%D9%84%D8%B9%D8%B1%D8%B6",
                 initRun: "%D8%A7%D9%84%D8%A7%D9%86%D8%AA%D9%82%D8%A7%D9%84%20%D8%A8%D9%8A%D9%86%20%D8%A7%D9%84%D8%B5%D9%81%D8%AD%D8%A7%D8%AA%20%D9%81%D9%88%D8%B1%20%D8%A7%D9%84%D9%81%D8%AA%D8%AD",
@@ -3679,6 +3710,7 @@
                 turnRate: "距离页尾【X】倍页面高度时就开始翻页",
                 inputPageNum: "输入页码跳转",
                 enableHistory: "翻页后写入历史记录",
+                autopagerizeEvents: "触发 AutoPagerize 兼容事件",
                 enableHistoryAfterInsert: "拼接后立即写入历史记录，否则浏览完毕后再行写入",
                 contentVisibility: "自动切换 contentVisibility，提升渲染性能",
                 initRun: "打开页面后立即尝试翻页，否则滚动至页尾再翻页",
@@ -3803,6 +3835,7 @@
                 turnRate: "距離頁尾【X】倍頁面高度時就開始翻頁",
                 inputPageNum: "輸入頁碼跳轉",
                 enableHistory: "翻頁后寫入歷史記錄",
+                autopagerizeEvents: "觸發 AutoPagerize 相容事件",
                 enableHistoryAfterInsert: "拼接後立即寫入歷史記錄，否則瀏覽完畢後再行寫入",
                 contentVisibility: "自動切換 contentVisibility，提升渲染性能",
                 initRun: "打開頁面后立即嘗試翻頁，否則滾動至頁尾再翻頁",
@@ -3927,6 +3960,7 @@
                 turnRate: "ページの端からページの高さの【X】倍になったらページをめくる",
                 inputPageNum: "ジャンプするページ番号を入力",
                 enableHistory: "ページめくり後の履歴を書く",
+                autopagerizeEvents: "AutoPagerize 互換イベントを発火する",
                 enableHistoryAfterInsert: "スプライシングの直後に履歴レコードを書き込みます。それ以外の場合は、閲覧後に書き込みます",
                 contentVisibility: "contentVisibility を自動的に切り替えてレンダリング パフォーマンスを向上させる",
                 initRun: "Webページを開いた直後にページをめくる",
@@ -4051,6 +4085,7 @@
                 turnRate: "Подгрузить страницу, когда она будет в 【X】 раз больше высоты страницы от конца страницы",
                 inputPageNum: "Введите номер страницы для перехода",
                 enableHistory: "Записать историю после переключения страниц",
+                autopagerizeEvents: "Отправлять события, совместимые с AutoPagerize",
                 enableHistoryAfterInsert: "Записать запись истории сразу после вставки, иначе записать после просмотра",
                 contentVisibility: "Автоматически переключать contentVisibility для повышения производительности рендеринга",
                 initRun: "Подгружать страницы сразу после открытия",
@@ -4135,6 +4170,7 @@
     });
     var i18nData = langData[0].lang;
     function setLang(la) {
+        langName = la;
         for (let i = 0; i < langData.length; i++) {
             let lang = langData[i];
             if (lang && lang.match.indexOf(la) !== -1) {
@@ -4148,7 +4184,7 @@
             }
         }
     }
-    setLang(lang);
+    setLang(langName);
     var enableDebug = true;
     var _GM_xmlhttpRequest, _GM_registerMenuCommand, _GM_notification, _GM_addStyle, _GM_openInTab, _GM_info, _GM_setClipboard;
     function i18n(name, param) {
@@ -4165,12 +4201,199 @@
         }
     }
 
+    function requestWithFetch(f, onFetchError) {
+        function getHeaderValue(headers, name) {
+            if (!headers || !name) return "";
+            let lowerName = String(name).toLowerCase();
+            if (typeof Headers !== "undefined" && headers instanceof Headers) {
+                return headers.get(lowerName) || "";
+            }
+            if (typeof headers === "object") {
+                for (let key in headers) {
+                    if (Object.prototype.hasOwnProperty.call(headers, key) && String(key).toLowerCase() === lowerName) {
+                        return headers[key] || "";
+                    }
+                }
+            }
+            return "";
+        }
+        function extractCharsetFromContentType(contentType) {
+            if (!contentType || typeof contentType !== "string") return "";
+            let match = contentType.match(/charset\s*=\s*["']?([^;"'\s]+)/i);
+            return match && match[1] ? match[1].trim() : "";
+        }
+        function decodeArrayBufferByCharset(buffer, preferredCharset) {
+            let bytes = new Uint8Array(buffer);
+            let decoderList = [];
+            let normalize = label => String(label || "").trim().toLowerCase();
+            let addAlias = (name, aliases) => {
+                if (aliases.indexOf(normalizedPreferred) !== -1) {
+                    pushDecoder(name);
+                    for (let i = 0; i < aliases.length; i++) {
+                        pushDecoder(aliases[i]);
+                    }
+                }
+            };
+            let pushDecoder = label => {
+                let raw = String(label || "").trim();
+                if (raw && decoderList.indexOf(raw) === -1) {
+                    decoderList.push(raw);
+                }
+            };
+            let normalizedPreferred = normalize(preferredCharset).replace(/["']/g, "");
+            pushDecoder(preferredCharset);
+            pushDecoder(normalizedPreferred);
+            pushDecoder(normalizedPreferred.replace(/_/g, "-"));
+            pushDecoder(normalizedPreferred.replace(/-/g, "_"));
+            addAlias("shift_jis", ["shiftjis", "shift-jis", "sjis", "ms_kanji", "windows-31j", "cp932", "ms932"]);
+            addAlias("euc-jp", ["eucjp"]);
+            addAlias("iso-2022-jp", ["iso2022jp", "jis"]);
+            addAlias("gb18030", ["gbk", "gb2312", "x-gbk", "cp936", "ms936", "windows-936"]);
+            addAlias("big5", ["big-5", "cn-big5", "x-x-big5"]);
+            addAlias("euc-kr", ["euckr", "ks_c_5601-1987", "ksc5601", "windows-949", "cp949"]);
+            addAlias("windows-1251", ["cp1251"]);
+            addAlias("windows-1252", ["cp1252", "iso-8859-1", "latin1", "latin-1"]);
+            pushDecoder("utf-8");
+            for (let i = 0; i < decoderList.length; i++) {
+                try {
+                    return new TextDecoder(decoderList[i]).decode(bytes);
+                } catch (e) {}
+            }
+            try {
+                return new TextDecoder().decode(bytes);
+            } catch (e) {
+                return "";
+            }
+        }
+        function detectCharsetFromHtmlHead(buffer) {
+            if (!buffer || !buffer.byteLength) return "";
+            let scanLen = Math.min(buffer.byteLength, 16384);
+            let bytes = new Uint8Array(buffer, 0, scanLen);
+            let ascii = "";
+            for (let i = 0; i < bytes.length; i++) {
+                let code = bytes[i];
+                ascii += code < 128 ? String.fromCharCode(code) : " ";
+            }
+            let charsetMatch = ascii.match(/<meta[^>]*charset\s*=\s*["']?\s*([a-zA-Z0-9._-]+)/i);
+            if (!charsetMatch) {
+                charsetMatch = ascii.match(/<meta[^>]*content\s*=\s*["'][^"']*charset\s*=\s*([a-zA-Z0-9._-]+)/i);
+            }
+            return charsetMatch && charsetMatch[1] ? charsetMatch[1].trim() : "";
+        }
+        function isUtf8Charset(label) {
+            let normalized = String(label || "").trim().toLowerCase().replace(/_/g, "-");
+            return !normalized || normalized === "utf-8" || normalized === "utf8";
+        }
+        if (!f || !f.url || typeof fetch === "undefined") {
+            if (onFetchError) {
+                onFetchError({error: "Fetch not available"});
+            } else if (f && f.onerror) {
+                f.onerror({error: "Fetch not available"});
+            }
+            return;
+        }
+        let method = (f.method || "GET").toUpperCase();
+        let timeoutId = null;
+        let controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+        if (f.timeout > 0 && controller) {
+            timeoutId = setTimeout(() => {
+                controller.abort();
+            }, f.timeout);
+        }
+        let options = {
+            method: method,
+            headers: f.headers || {}
+        };
+        if (controller) options.signal = controller.signal;
+        if (method !== "GET" && method !== "HEAD" && typeof f.data !== "undefined") {
+            options.body = f.data;
+        }
+        fetch(f.url, options).then(async response => {
+            if (timeoutId) clearTimeout(timeoutId);
+            let responseCharset = extractCharsetFromContentType(response.headers.get("content-type") || "");
+            let overrideCharset = extractCharsetFromContentType(f.overrideMimeType || "");
+            let requestCharset = extractCharsetFromContentType(getHeaderValue(options.headers, "content-type"));
+            let text;
+            let charsetFromHeaders = responseCharset || overrideCharset || requestCharset;
+            if (charsetFromHeaders) {
+                if (isUtf8Charset(charsetFromHeaders)) {
+                    text = await response.text();
+                } else {
+                    text = decodeArrayBufferByCharset(await response.arrayBuffer(), charsetFromHeaders);
+                }
+            } else {
+                let rawBuffer = await response.arrayBuffer();
+                let metaCharset = detectCharsetFromHtmlHead(rawBuffer);
+                let targetCharset = metaCharset || charset || "utf-8";
+                if (isUtf8Charset(targetCharset)) {
+                    text = new TextDecoder("utf-8").decode(new Uint8Array(rawBuffer));
+                } else {
+                    text = decodeArrayBufferByCharset(rawBuffer, targetCharset);
+                }
+            }
+            let headers = "";
+            response.headers.forEach((value, key) => {
+                headers += key + ": " + value + "\r\n";
+            });
+            if (f.onload) {
+                f.onload({
+                    response: text,
+                    responseText: text,
+                    status: response.status,
+                    statusText: response.statusText,
+                    finalUrl: response.url,
+                    responseHeaders: headers
+                });
+            }
+        }).catch(error => {
+            if (timeoutId) clearTimeout(timeoutId);
+            if (error && error.name === "AbortError" && f.ontimeout) {
+                f.ontimeout(error);
+                return;
+            }
+            if (onFetchError) {
+                onFetchError(error);
+            } else if (f.onerror) {
+                f.onerror(error);
+            }
+        });
+    }
+    function isSameOriginRequest(f) {
+        if (!f || !f.url || typeof location === "undefined") return false;
+        try {
+            return new URL(f.url, location.href).origin === location.origin;
+        } catch (e) {
+            return false;
+        }
+    }
+    let nativeGMRequest = null;
     if (typeof GM_xmlhttpRequest !== 'undefined') {
-        _GM_xmlhttpRequest = GM_xmlhttpRequest;
+        nativeGMRequest = GM_xmlhttpRequest;
     } else if (typeof GM !== 'undefined' && typeof GM.xmlHttpRequest !== 'undefined') {
-        _GM_xmlhttpRequest = GM.xmlHttpRequest;
+        nativeGMRequest = GM.xmlHttpRequest;
+    }
+    if (nativeGMRequest) {
+        _GM_xmlhttpRequest = function(f) {
+            if (!f) return nativeGMRequest(f);
+            if (isSameOriginRequest(f)) {
+                requestWithFetch(f);
+                return;
+            }
+            let originalOnerror = f.onerror;
+            let request = Object.assign({}, f);
+            request.onerror = function(gmError) {
+                requestWithFetch(f, function(fetchError) {
+                    if (originalOnerror) {
+                        originalOnerror(fetchError || gmError || {error: "Request failed"});
+                    }
+                });
+            };
+            return nativeGMRequest(request);
+        };
     } else {
-        _GM_xmlhttpRequest = (f) => {fetch(f.url, {method: f.method || 'GET', body: f.data, headers: f.headers}).then(response => response.text()).then(data => {f.onload && f.onload({response: data})}).catch(f.onerror && f.onerror())};
+        _GM_xmlhttpRequest = function(f) {
+            requestWithFetch(f);
+        };
     }
     if (typeof GM_registerMenuCommand !== 'undefined') {
         _GM_registerMenuCommand = GM_registerMenuCommand;
@@ -4207,7 +4430,7 @@
     } else {
         _GM_addStyle = cssStr => {
             let styleEle = document.createElement("style");
-            styleEle.innerHTML = cssStr;
+            setHTML(styleEle, cssStr);
             document.head.appendChild(styleEle);
             return styleEle;
         };
@@ -4314,12 +4537,15 @@
         });
     }
     const isMobile = ('ontouchstart' in document.documentElement && /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent));
-    const configPage = [`https://pagetual.hoothin.com/${lang === 'zh-CN' ? 'cn/' : ''}rule.html`,
+    const cnConfigPage = "https://pagetual.hoothin.com/cn/rule.html";
+    const configPage = ["https://pagetual.hoothin.com/rule.html",
                         "https://github.com/hoothin/UserScripts/tree/master/Pagetual",
                         "https://hoothin.github.io/UserScripts/Pagetual/"];
     const firstRunPage = "https://pagetual.hoothin.com/firstRun";
+    const wedataRulesUrl = "http://wedata.net/databases/AutoPagerize/items_all.json";
+    const wedataMirrorRulesUrl = "https://hoothin.github.io/UserScripts/Pagetual/items_all.json";
     const guidePage = /^https?:\/\/.*pagetual.*rule\.html/i;
-    const ruleImportUrlReg = /greasyfork\.org\/.*scripts\/438684(\-[^\/]*)?(\/discussions|\/?$|\/feedback)|github\.com\/hoothin\/UserScripts\/(tree\/master\/Pagetual|issues)|^https:\/\/pagetual\.hoothin\.com\/.*firstRun\.html/i;
+    const ruleImportUrlReg = /greasyfork\.org\/.*scripts\/438684(\-[^\/]*)?(\/discussions|\/?$|\/feedback)|github\.com\/hoothin\/UserScripts\/(tree\/master\/Pagetual|issues)|^https:\/\/pagetual\.hoothin\.com\/.*first(Run|-run)\.html/i;
     const allOfBody = "body>*";
     const mainSel = ["article,.article","[role=main],main,.main,#main","#results"];
     const nextTextReg1 = new RegExp("\u005e\u7ffb\u003f\u005b\u4e0b\u540e\u5f8c\u6b21\u005d\u005b\u4e00\u30fc\u2500\u0031\u005d\u003f\u005b\u9875\u9801\u5f20\u5f35\u005d\u007c\u005e\u006e\u0065\u0078\u0074\u005b\u005c\u0073\u005f\u002d\u005d\u003f\u0070\u0061\u0067\u0065\u005c\u0073\u002a\u005b\u203a\u003e\u2192\u00bb\u005d\u003f\u0024\u007c\u6b21\u306e\u30da\u30fc\u30b8\u007c\u005e\u6b21\u3078\u0024\u007c\u0412\u043f\u0435\u0440\u0435\u0434\u007c\u005e\u0441\u043b\u0435\u0434\u0443\u044e\u0449\u0438\u0435", "i");
@@ -4335,7 +4561,7 @@
         return doc.body || doc.querySelector('body') || doc;
     }
 
-    function getElementByXpath(xpath, doc, contextNode) {
+    function getElementByXpath(xpath, doc, contextNode, onError) {
         if (doc && doc.ownerDocument) doc = doc.ownerDocument;
         doc = (doc && doc.evaluate) ? doc : document;
         contextNode = contextNode || doc;
@@ -4355,11 +4581,12 @@
             }
         } catch (err) {
             debug(`Invalid xpath: ${xpath}`);
+            if (typeof onError === "function") onError(err);
         }
         return null;
     }
 
-    function getAllElementsByXpath(xpath, contextNode, doc) {
+    function getAllElementsByXpath(xpath, contextNode, doc, onError) {
         if (doc && doc.ownerDocument) doc = doc.ownerDocument;
         doc = (doc && doc.evaluate) ? doc : document;
         contextNode = contextNode || doc;
@@ -4374,6 +4601,7 @@
             }
         } catch (err) {
             debug(`Invalid xpath: ${xpath}`);
+            if (typeof onError === "function") onError(err);
         }
         return result;
     }
@@ -4385,10 +4613,10 @@
         return /^\(*(descendant::|\.\/|\/|id\()/.test(xpath);
     }
 
-    function getAllElements(sel, doc, contextNode) {
+    function getAllElements(sel, doc, contextNode, onError) {
         try {
             if (sel.indexOf(" =>> ") !== -1) {
-                let result = getElement(sel, doc, contextNode);
+                let result = getElement(sel, doc, contextNode, false, onError);
                 return result && [result];
             }
             if (!isXPath(sel)) {
@@ -4396,11 +4624,12 @@
             }
         } catch(e) {
             debug(e, 'Error selector');
+            return getAllElementsByXpath(sel, contextNode, doc, typeof onError === "function" ? () => onError(e) : onError);
         }
-        return getAllElementsByXpath(sel, contextNode, doc);
+        return getAllElementsByXpath(sel, contextNode, doc, onError);
     }
 
-    function getElement(sel, doc, contextNode, bySort) {
+    function getElement(sel, doc, contextNode, bySort, onError) {
         try {
             if (!isXPath(sel)) {
                 let checkShadow = s => {
@@ -4429,8 +4658,9 @@
             }
         } catch(e) {
             debug(e, 'Error selector');
+            return getElementByXpath(sel, doc, contextNode, typeof onError === "function" ? () => onError(e) : onError);
         }
-        return getElementByXpath(sel, doc, contextNode);
+        return getElementByXpath(sel, doc, contextNode, onError);
     }
 
     function compareNodeName(node, names) {
@@ -4560,12 +4790,211 @@
         return segs.length ? '/' + segs.join('/') : null;
     }
 
-    const escapeHTMLPolicy = (_unsafeWindow.trustedTypes && _unsafeWindow.trustedTypes.createPolicy) ? _unsafeWindow.trustedTypes.createPolicy('pagetual_default', {
-        createHTML: (string, sink) => string
-    }) : null;
+    function createHTML(html, doc) {
+        const targetDoc = doc || document;
+        const fragment = targetDoc.createDocumentFragment();
+        if (html === null || html === undefined || html === '') return fragment;
+        parseHTMLToFragment(String(html), fragment, targetDoc);
+        return fragment;
+    }
+    let canDirectSetHTML = true;
+    let canPolicySetHTML = true;
+    let escapeHTMLPolicy;
+    let escapeHTMLCreator;
+    const MY_POLICY_NAME = 'pagetual_default';
+    const SVG_NS = 'http://www.w3.org/2000/svg';
+    const VOID_TAGS = {
+        area: true,
+        base: true,
+        br: true,
+        col: true,
+        embed: true,
+        hr: true,
+        img: true,
+        input: true,
+        link: true,
+        meta: true,
+        param: true,
+        source: true,
+        track: true,
+        wbr: true
+    };
+    const RAW_TEXT_TAGS = {
+        script: true,
+        style: true,
+        textarea: true,
+        title: true,
+        xmp: true,
+        plaintext: true,
+        noscript: true
+    };
+    const HTML_ENTITIES = {
+        amp: '&',
+        lt: '<',
+        gt: '>',
+        quot: '"',
+        apos: "'",
+        nbsp: '\u00A0'
+    };
+    function decodeEntities(text) {
+        return text.replace(/&(#x?[0-9a-fA-F]+|[a-zA-Z]+);/g, function(_, code) {
+            if (code[0] === '#') {
+                const isHex = code[1] === 'x' || code[1] === 'X';
+                const num = parseInt(code.slice(isHex ? 2 : 1), isHex ? 16 : 10);
+                if (!isNaN(num)) {
+                    try { return String.fromCodePoint(num); } catch(e) {}
+                }
+                return '&' + code + ';';
+            }
+            const key = code.toLowerCase();
+            return (key in HTML_ENTITIES) ? HTML_ENTITIES[key] : '&' + code + ';';
+        });
+    }
+    function parseHTMLToFragment(html, fragment, doc) {
+        const stack = [fragment];
+        const tokenRe = /<!--[\s\S]*?-->|<!doctype[^>]*>|<\/?[a-zA-Z][^>]*>|[^<]+/gi;
+        let match;
+        while ((match = tokenRe.exec(html))) {
+            const token = match[0];
+            if (token[0] !== '<') {
+                const text = decodeEntities(token);
+                if (text) stack[stack.length - 1].appendChild(doc.createTextNode(text));
+                continue;
+            }
+            if (token.indexOf('<!--') === 0) {
+                continue;
+            }
+            if (/^<!doctype/i.test(token)) {
+                continue;
+            }
+            if (token[1] === '/') {
+                const tag = token.slice(2, -1).trim().toLowerCase();
+                for (let i = stack.length - 1; i > 0; i--) {
+                    const node = stack[i];
+                    if (node.nodeType === 1 && node.nodeName.toLowerCase() === tag) {
+                        stack.length = i;
+                        break;
+                    }
+                }
+                continue;
+            }
+            const tagMatch = /^<\s*([^\s/>]+)/.exec(token);
+            if (!tagMatch) continue;
+            const rawName = tagMatch[1];
+            const tagName = rawName.toLowerCase();
+            const parent = stack[stack.length - 1];
+            const parentIsSvg = parent.nodeType === 1 && parent.namespaceURI === SVG_NS;
+            const isSvg = parentIsSvg || tagName === 'svg';
+            const el = isSvg ? doc.createElementNS(SVG_NS, rawName) : doc.createElement(tagName);
+            const attrPart = token.replace(/^<\s*[^\s/>]+/, '').replace(/\/?>$/, '');
+            if (attrPart) {
+                const attrRe = /([^\s=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+                let attrMatch;
+                while ((attrMatch = attrRe.exec(attrPart))) {
+                    const name = attrMatch[1];
+                    const value = decodeEntities(attrMatch[2] || attrMatch[3] || attrMatch[4] || '');
+                    el.setAttribute(name, value);
+                }
+            }
+            parent.appendChild(el);
+            const selfClosing = token.endsWith('/>');
+            if (!selfClosing && !VOID_TAGS[tagName]) {
+                stack.push(el);
+                if (RAW_TEXT_TAGS[tagName]) {
+                    const closeRe = new RegExp('<\\/\\s*' + tagName + '\\s*>', 'ig');
+                    closeRe.lastIndex = tokenRe.lastIndex;
+                    const closeMatch = closeRe.exec(html);
+                    if (closeMatch) {
+                        const rawText = html.slice(tokenRe.lastIndex, closeMatch.index);
+                        if (rawText) el.appendChild(doc.createTextNode(rawText));
+                        tokenRe.lastIndex = closeMatch.index + closeMatch[0].length;
+                        stack.pop();
+                    }
+                }
+            }
+        }
+    }
+    function tryDirectSetHTML(target, htmlStr) {
+        if (!canDirectSetHTML) return false;
+        try {
+            target.innerHTML = htmlStr;
+            return true;
+        } catch (e) {
+            canDirectSetHTML = false;
+            return false;
+        }
+    }
 
-    function createHTML(html) {
-        return escapeHTMLPolicy ? escapeHTMLPolicy.createHTML(html) : html;
+    function ensureEscapeHTMLPolicy() {
+        if (!canPolicySetHTML) return null;
+        if (escapeHTMLCreator) return escapeHTMLPolicy;
+        const createPolicy = _unsafeWindow && _unsafeWindow.trustedTypes && _unsafeWindow.trustedTypes.createPolicy;
+        if (typeof createPolicy !== "function") return (canPolicySetHTML = false, null);
+        try {
+            escapeHTMLPolicy = createPolicy(MY_POLICY_NAME, {
+                createHTML: (string, sink) => string,
+                createScriptURL: string => string,
+                createScript: string => string
+            });
+        } catch (e) {}
+        escapeHTMLCreator = escapeHTMLPolicy && escapeHTMLPolicy.createHTML;
+        if (!escapeHTMLCreator) canPolicySetHTML = false;
+        return escapeHTMLPolicy;
+    }
+
+    function tryPolicySetHTML(target, htmlStr) {
+        if (!canPolicySetHTML) return false;
+        ensureEscapeHTMLPolicy();
+        if (!escapeHTMLCreator) return false;
+        try {
+            target.innerHTML = escapeHTMLCreator(htmlStr);
+            return true;
+        } catch (e) {
+            canPolicySetHTML = false;
+            return false;
+        }
+    }
+
+    function setHTML(target, html, doc) {
+        if (!target) return;
+        const htmlStr = html === null || html === undefined ? '' : String(html);
+        if (tryDirectSetHTML(target, htmlStr) || tryPolicySetHTML(target, htmlStr)) return;
+        const targetDoc = doc || target.ownerDocument || document;
+        const fragment = createHTML(htmlStr, targetDoc);
+        const targetIsHtml = target.nodeType === 1 && target.nodeName.toLowerCase() === 'html';
+        if (targetIsHtml) {
+            let htmlNode = null;
+            const fragChildren = fragment.childNodes;
+            for (let i = 0; i < fragChildren.length; i++) {
+                const child = fragChildren[i];
+                if (child.nodeType === 1 && child.nodeName.toLowerCase() === 'html') {
+                    htmlNode = child;
+                    break;
+                }
+            }
+            if (htmlNode) {
+                const attrs = target.attributes;
+                for (let i = attrs.length - 1; i >= 0; i--) {
+                    target.removeAttribute(attrs[i].name);
+                }
+                const srcAttrs = htmlNode.attributes;
+                for (let i = 0; i < srcAttrs.length; i++) {
+                    target.setAttribute(srcAttrs[i].name, srcAttrs[i].value);
+                }
+                while (target.firstChild) {
+                    target.removeChild(target.firstChild);
+                }
+                const htmlChildren = Array.from(htmlNode.childNodes);
+                for (let i = 0; i < htmlChildren.length; i++) {
+                    target.appendChild(htmlChildren[i]);
+                }
+                return;
+            }
+        }
+        while (target.firstChild) {
+            target.removeChild(target.firstChild);
+        }
+        target.appendChild(fragment);
     }
 
     const AsyncFunction = Object.getPrototypeOf(async function(){}).constructor;
@@ -4781,10 +5210,12 @@
                 getBody(doc).scrollTop = actualTop - 10;
                 doc.documentElement.scrollTop = actualTop - 10;
                 setTimeout(() => {
-                    while (actualTop < maxHeight) {
+                    if (actualTop < maxHeight) {
                         actualTop += 200;
                         getBody(doc).scrollTop = actualTop;
                         doc.documentElement.scrollTop = actualTop;
+                        getBody(doc).scrollTop = maxHeight;
+                        doc.documentElement.scrollTop = maxHeight;
                     }
                 }, 0);
                 return false;
@@ -4831,7 +5262,13 @@
         runPageBar(pageBar) {
             if (this.curSiteRule.pageBar && this.curSiteRule.pageBar !== 0) {
                 try {
-                    ((typeof this.curSiteRule.pageBar === 'function') ? this.curSiteRule.pageBar : Function("pageBar",'"use strict";' + this.curSiteRule.pageBar))(pageBar);
+                    if (typeof this.curSiteRule.pageBar === 'function') {
+                        this.curSiteRule.pageBar(pageBar);
+                    } else if (/^pageBar\.className=['"][^'"]*['"];?$/.test(this.curSiteRule.pageBar)) {
+                        pageBar.className = this.curSiteRule.pageBar.match(/^pageBar\.className=['"]([^'"]*)['"];?$/)[1];
+                    } else {
+                        Function("pageBar",'"use strict";' + this.curSiteRule.pageBar)(pageBar);
+                    }
                 } catch(e) {
                     debug(e);
                 }
@@ -5568,7 +6005,7 @@
                         posEle = posEle.previousElementSibling || posEle.parentNode;
                     }
                     if (posEle && posEle.lastElementChild) {
-                        if (posEle.scrollHeight === 0) posEle = posEle.lastElementChild;
+                        if (posEle.scrollHeight === 0 && posEle.lastElementChild.offsetParent) posEle = posEle.lastElementChild;
                         else if (posEle.lastElementChild.offsetTop > 500) {
                             posEle = posEle.lastElementChild;
                         }
@@ -5775,12 +6212,52 @@
             return /^(javascript|#|$)/.test(href.trim().replace("#p{", "").replace(location.href, ""));
         }
 
+        isFormPage(doc) {
+            // ponytail: check observable workflow markup once per detection; no candidate or event monitoring.
+            let view = (doc.ownerDocument || doc).defaultView;
+            let pageReg = /page|paginat|下[一ー─1]?[页頁]|次のページ/i;
+            let flowReg = /payment|checkout|3d.?secure|card.?auth|authenticat|survey|questionnaire|quiz|问卷|問卷|アンケート|お支払|決済|本人認証|カード認証|クレジット|信用卡|支付|付款/i;
+            for (let field of doc.querySelectorAll("input,iframe")) {
+                if (compareNodeName(field, ["iframe"]) && /3d.?secure|3ds.?challenge|\/acs(?:[\/.?#]|$)|card.?auth/i.test((field.getAttribute("src") || "") + " " + field.title)) return true;
+                if (/^(creq|cres|threeDSSessionData|threeDSMethodData|PaReq|PaRes)$/i.test(field.name)) return true;
+                if (field.type === "hidden" || field.closest("[hidden]") || (view && !field.getClientRects().length)) continue;
+                if (/(^|\s)cc-(number|csc|exp(?:-month|-year)?)(\s|$)/i.test(field.getAttribute("autocomplete") || "")) return true;
+            }
+            for (let form of doc.querySelectorAll('form,[role="form"]')) {
+                if (form.closest("[hidden]") || (view && !form.getClientRects().length)) continue;
+                let heading = form.querySelector("legend,h1,h2,h3");
+                let hint = form.id + " " + form.className + " " + form.getAttribute("aria-label") + " " + (form.getAttribute("action") || "").split(/[?#]/)[0] + " " + (heading ? heading.textContent.slice(0, 1000) : "");
+                if (flowReg.test(hint)) return true;
+            }
+            for (let button of doc.querySelectorAll('button,input[type="submit"],input[type="button"],[role="button"]')) {
+                let form = button.form || button.closest('form,[role="form"]');
+                if (!form || button.disabled || (view && !button.getClientRects().length)) continue;
+                let text = (button.textContent || button.value || "").slice(0, 1000).trim();
+                let hint = button.className + " " + button.id + " " + text + " " + button.title + " " + button.getAttribute("aria-label");
+                if (!/\b(next|continue)\b|下一步|次へ|继续|繼續|進む/i.test(hint)) continue;
+                if (!pageReg.test(hint + " " + form.className + " " + form.id + " " + form.getAttribute("aria-label"))) return true;
+            }
+            for (let ele of doc.querySelectorAll("*")) {
+                let child = ele.shadowRoot || (compareNodeName(ele, ["iframe"]) && ele.contentDocument);
+                if (child && this.isFormPage(child)) return true;
+            }
+            return false;
+        }
+
+        allowAutoPaging(doc = document, rule = this.curSiteRule) {
+            if (rule.pageElementByJs || rule.nextLinkByJs || rule.nextLinkByUrl || typeof rule.nextLink !== "undefined") return true;
+            return rule === this.curSiteRule && !this.isFormPage(doc);
+        }
+
         async querySelectorList(source, list, defaultView) {
             for (let i = 0; i < list.length; i++) {
                 await sleep(1);
                 let sel = list[i];
                 let result = getAllElements(sel, source);
                 if (result.length > 0) {
+                    let links = [], others = [];
+                    for (let ele of result) (this.linkHasHref(ele) ? links : others).push(ele);
+                    result = others.concat(links);
                     for (let i = result.length - 1; i >= 0; i--) {
                         let ele = result[i];
                         if (prevReg.test(ele.innerText)) continue;
@@ -5798,9 +6275,9 @@
                 if (e.style.display === "none" || e.getAttribute("aria-disabled") === "true") {
                     return false;
                 }
-                if (/\bbanner|slick|slide|carousel|gallery/i.test(e.id)) return false;
+                if (/\bbanner|slick|slide|carousel/i.test(e.id)) return false;
                 if (e.className) {
-                    if (!/page/i.test(e.className) && /\bbanner|slick|slide|carousel|gallery|disabled\s*$/i.test(e.className)) {
+                    if (!/page/i.test(e.className) && /\bbanner|slick|slide|carousel|disabled\s*$/i.test(e.className)) {
                         return false;
                     } else if (e.classList) {
                         if (e.classList.contains('disabled') || e.classList.contains('active')) {
@@ -5809,7 +6286,7 @@
                     }
                 }
                 let ariaLabel = e.getAttribute("aria-label");
-                if (ariaLabel && /\bbanner|slick|slide|carousel|gallery/i.test(ariaLabel)) return false;
+                if (ariaLabel && /\bbanner|slick|slide|carousel/i.test(ariaLabel)) return false;
                 return true;
             };
             if (!ele) return false;
@@ -5822,6 +6299,7 @@
         }
 
         async getPage(doc, exist) {
+            if (this.isFormPage(doc)) return {next: null, canSave: false};
             let body = getBody(doc);
             let canSave = false;//發現頁碼選擇器在其他頁對不上，還是別保存了
             let url = this.curUrl.slice(0, 250).replace("index.php?", "?");
@@ -5907,6 +6385,7 @@
                 "body [class*=paging]>em+a",
                 "body [class*=paginat] [class*=current]+li>a",
                 "a.page_next",
+                "._nextEpisode",
                 "body a[class*=page__next]",
                 "body [class*=pager]>a.next",
                 "body [class*=pagination-next]>a",
@@ -5919,7 +6398,8 @@
                 ".btn_next:not([disabled])",
                 ".btn-next:not([disabled])",
                 '//button[contains(@class, "Page")][text()="Next"]',
-                '//button[contains(@class, "page")][text()="next"]'
+                '//button[contains(@class, "page")][text()="next"]',
+                '//form/button[@type="submit"][text()="Next"]'
             ];
             let next = await this.querySelectorList(body, selectorList, doc.defaultView);
             if (!next) {
@@ -5935,6 +6415,7 @@
             }
             if (next) {
                 let innerText = next.innerText;
+                next = next.querySelector("a") || next;
                 let isJs = !this.linkHasHref(next);
                 if (innerText && nextTextReg2.test(innerText.trim())) {
                     if (isJs) {
@@ -5977,10 +6458,11 @@
             }
             if (!next) {
                 await sleep(1);
-                let pageDiv = body.querySelector(".pagination,.pagination-list");
+                let pageDiv = body.querySelector("[class*=paging],.pagination,.pagination-list");
                 if (pageDiv) {
-                    cur = pageDiv.querySelector("[class*=current],.page-selected,[aria-current]");
-                    if (cur) {
+                    cur = pageDiv.querySelectorAll("[class*=current],[class*=active],.page-selected,[aria-current]");
+                    if (cur && cur.length == 1) {
+                        cur = cur[0];
                         if (cur.parentNode == pageDiv) {
                             next = cur.nextElementSibling;
                             if (next && next.nodeName === cur.nodeName) next = next.nodeName == "A" ? next : next.querySelector("a");
@@ -5992,8 +6474,9 @@
                         }
                     } else {
                         if (!pageDiv.querySelector("a")) {
-                            cur = pageDiv.querySelector("[class*=current],[class*=active]");
-                            if (cur) {
+                            cur = pageDiv.querySelectorAll("[class*=current],[class*=active]");
+                            if (cur && cur.length == 1) {
+                                cur = cur[0];
                                 jsNext = cur.nextElementSibling;
                                 if (jsNext && jsNext.nodeName !== cur.nodeName) jsNext = null;
                             }
@@ -6233,6 +6716,7 @@
                 root_domain = /^\w+\:\/\/\/?[^\/]+/.exec(root_page)[0],
                 absolute_regex = /^\w+\:\/\//;
             this.updateUrl = false;
+            src = src.replace(/^\/(\.\.\/)+/, "/");
             while (src.indexOf("../") === 0) {
                 src = src.substr(3);
                 root_page = root_page.replace(/\/[^\/]+\/$/, "/");
@@ -6443,11 +6927,7 @@
                 if (nextLink) {
                     if (compareNodeName(nextLink, ["input"]) || nextLink.type === "submit") {
                         if (!/next/i.test(nextLink.getAttribute("onclick"))) {
-                            let form = nextLink.parentNode;
-                            while (form) {
-                                if (compareNodeName(form, ["form"])) break;
-                                else form = form.parentNode;
-                            }
+                            let form = nextLink.form || nextLink.closest("form");
                             if (form) {
                                 nextLink.href = getNextLinkByForm(form, nextLink);
                             }
@@ -6455,7 +6935,7 @@
                     }
                     let parent = nextLink;
                     while (parent && !compareNodeName(parent, ["body"])) {
-                        if (parent.hasAttribute && parent.hasAttribute("disabled")) {
+                        if (parent.hasAttribute && parent.hasAttribute("disabled") && parent.getAttribute("disabled") != 'false') {
                             this.nextLinkHref = false;
                             return null;
                         }
@@ -6788,7 +7268,8 @@
                 var doc = null;
                 try {
                     doc = document.implementation.createHTMLDocument('');
-                    doc.documentElement.innerHTML = createHTML(data);
+                    setHTML(doc.documentElement, data, doc);
+                    if (!self.allowAutoPaging() || !self.allowAutoPaging(doc)) return;
                     var body = getBody(doc);
                     if (!self.preloadDiv) {
                         self.preloadDiv = document.createElement('div');
@@ -6823,11 +7304,15 @@
                         });
                         self.preloadImageHandler();
                     }
+                    self.fetchFailed = 0;
                 }
                 catch(e) {
                     debug(e);
                     return;
                 }
+            }).catch(error => {
+                self.fetchFailed = (self.fetchFailed || 0) + 1;
+                if (self.fetchFailed > 1) self.curSiteRule.preload = 0;
             });
         }
 
@@ -7217,7 +7702,7 @@
                 let initRun = typeof self.curSiteRule.initRun == 'undefined' ? rulesData.initRun : self.curSiteRule.initRun;
                 if (self.nextLinkHref) {
                     sideController.setup();
-                    if (initRun && initRun != false) {
+                    if (initRun && initRun != false && (self.nextLinkHref != '#' || !self.curSiteRule.smart)) {
                         setTimeout(() => {
                             nextPage();
                         }, 300);
@@ -7286,7 +7771,7 @@
                 }
                 if (loadingDiv.previousElementSibling) {
                     let preStyle = _unsafeWindow.getComputedStyle(loadingDiv.previousElementSibling);
-                    loadingDiv.style.order = preStyle.order;
+                    if (preStyle.order && preStyle.order !== '0') loadingDiv.style.order = preStyle.order;
                 }
             }
             //this.setPageTop(lastScrollTop);
@@ -7355,6 +7840,12 @@
                 if (Math.abs(document.documentElement.scrollTop - top) > 50) {
                     document.documentElement.scrollTop = top;
                 }
+            }
+        }
+
+        notifyNextPageDoc(doc) {
+            if (this.curSiteRule.autopagerizeEvents == null ? rulesData.autopagerizeEvents : this.curSiteRule.autopagerizeEvents) {
+                document.dispatchEvent(new _unsafeWindow.MouseEvent(rulesData.nextPageDocEvent || "GM_AutoPagerizeNextPageDoc", {bubbles: true, relatedTarget: doc}));
             }
         }
 
@@ -7432,7 +7923,7 @@
                         let cssArr = css.split("inIframe:");
                         if (cssArr && cssArr.length == 2) {
                             let styleEle = document.createElement("style");
-                            styleEle.innerHTML = cssArr[1];
+                            setHTML(styleEle, cssArr[1]);
                             parent.appendChild(styleEle);
                         }
                     }
@@ -7492,6 +7983,17 @@
                 }
             }
             isLoading = false;
+            if (this.curSiteRule.autopagerizeEvents == null ? rulesData.autopagerizeEvents : this.curSiteRule.autopagerizeEvents) {
+                let frame = !newEles.length && eles && !eles.length && doc.defaultView && doc.defaultView.frameElement;
+                let eventEles = (frame ? [frame] : newEles).filter(ele => ele.isConnected);
+                eventEles.forEach(ele => {
+                    // detail also exposes the URL across script sandboxes where expando fields are isolated.
+                    let event = new _unsafeWindow.CustomEvent(rulesData.nodeInsertedEvent || "AutoPagerize_DOMNodeInserted", {bubbles: true, detail: url || location.href});
+                    Object.assign(event, {relatedNode: ele.parentNode, prevValue: null, newValue: url || location.href, attrName: null, attrChange: 0});
+                    ele.dispatchEvent(event);
+                });
+                if (eventEles.length) document.dispatchEvent(new _unsafeWindow.Event(rulesData.nextPageLoadedEvent || "GM_AutoPagerizeNextPageLoaded", {bubbles: true}));
+            }
             _unsafeWindow.postMessage({
                 action: "insert",
                 command: 'pagetual'
@@ -7618,7 +8120,7 @@
                  text-shadow: rgb(255 255 255) 0px 0px 10px;
              }
              #pagetual-sideController #pagetual-sideController-pagenum {
-                 font-size: 15px!important;
+                 font-size: 12px!important;
                  line-height: 30px;
                  text-align: center;
                  position: absolute;
@@ -7679,7 +8181,7 @@
             `;
             let frame = document.createElement("div");
             frame.id = "pagetual-sideController";
-            frame.innerHTML = createHTML(`
+            setHTML(frame, `
                 <div class="extra">
                   <svg id="loadNow" class="pagetual" viewBox="0 0 1030 1024" version="1.1" xmlns="http://www.w3.org/2000/svg"><title>${i18n("loadNow")}</title><path d="M712.106667 525.653333l-291.413334 247.893334a21.333333 21.333333 0 0 1-14.506666 5.546666 20.053333 20.053333 0 0 1-22.186667-19.2V264.106667a20.053333 20.053333 0 0 1 20.906667-19.2 20.906667 20.906667 0 0 1 14.506666 5.546666l291.413334 247.893334a17.92 17.92 0 0 1 1.28 27.306666zM512 0a512 512 0 1 0 512 512A512 512 0 0 0 512 0z" fill="#5E5C5C"></path></svg>
                   <svg id="scroll" class="pagetual" viewBox="0 0 1030 1024" version="1.1" xmlns="http://www.w3.org/2000/svg"><title>${i18n("sideControllerScroll")}</title><path d="M912 544v82.64C912 846.096 732.912 1024 512 1024S112 846.096 112 626.64V544h800z" fill="#5E5C5C"></path><path d="M478.656 0v43.328a96 96 0 0 1-32.48 71.952c-27.68 24.448-41.968 48.128-42.896 71.04l-0.096 4.352v104c0 24.224 14.512 49.344 43.52 75.312a96 96 0 0 1 31.952 71.52V496H112.032L112 393.712C112 181.648 264.848 8.72 472.352 0.208L478.656 0z" fill="#999999"></path><path d="M534.24 0C747.584 5.232 912 179.504 912 393.728v102.256L534.208 496v-52.912a96 96 0 0 1 33.536-72.88c28.48-24.416 43.2-48.16 44.16-71.2l0.096-4.336v-104c0-24.352-14.928-49.52-44.784-75.488a96 96 0 0 1-33.008-72.432V0z" fill="#5E5C5C"></path></svg>
@@ -7707,7 +8209,7 @@
             if (rulesData.sideControllerLoadNow === false) {
                 loadNow.style.display = "none";
             }
-            if (sideControllerIcon) move.innerHTML = sideControllerIcon;
+            if (sideControllerIcon) setHTML(move, sideControllerIcon);
 
             frame.addEventListener("dblclick", e => {
                 e.preventDefault();
@@ -7828,7 +8330,7 @@
                 e.stopPropagation();
             }, true);
 
-            let initX, initY, moving = false;
+            let initX, initY, perX, perY, moving = false;
             let removeTimer;
             move.addEventListener("click", e => {
                 if (!moving) {
@@ -7872,10 +8374,10 @@
                 if (moving) {
                     let windowHeight = window.innerHeight || document.documentElement.clientHeight;
                     let windowWidth = window.innerWidth || document.documentElement.clientWidth;
-                    initX = (clientX(e) - 10 + 40) / windowWidth * 100;
-                    initY = (clientY(e) - 83 + 83) / windowHeight * 100;
-                    this.frame.style.top = `calc(${initY}% - 83px)`;
-                    this.frame.style.left = `calc(${initX}% - 40px)`;
+                    perX = (clientX(e) - 10 + 40) / windowWidth * 100;
+                    perY = (clientY(e) - 83 + 83) / windowHeight * 100;
+                    this.frame.style.top = `calc(${perY}% - 83px)`;
+                    this.frame.style.left = `calc(${perX}% - 40px)`;
                 } else if (Math.abs(clientX(e) - initX) + Math.abs(clientY(e) - initY) > 5) {
                     moving = true;
                     clearTimeout(removeTimer);
@@ -7887,8 +8389,8 @@
                 document.removeEventListener("mouseup", mouseUpHandler, true);
                 document.removeEventListener("touchmove", mouseMoveHandler, true);
                 document.removeEventListener("touchend", mouseUpHandler, true);
-                if (moving) {
-                    rulesData.sideControllerPos = {x: parseInt(initX), y: parseInt(initY)};
+                if (moving && perX && perY && perX > 0 && perX < 100 && perY > 0 && perY < 100) {
+                    rulesData.sideControllerPos = {x: parseInt(perX), y: parseInt(perY)};
                     storage.setItem("rulesData", rulesData);
                 }
             };
@@ -7929,7 +8431,7 @@
             if (!isPause) {
                 this.frame.classList.remove("stop");
             }
-            this.pagenum.innerHTML = createHTML(curPage);
+            setHTML(this.pagenum, curPage);
             this.frame.title = i18n("page") + curPage;
             if (!this.validPage) {
                 if (curPage === 1) {
@@ -8038,7 +8540,7 @@
             `;
             let frame = document.createElement("div");
             frame.id = "pagetual-nextSwitch";
-            frame.innerHTML = createHTML(`
+            setHTML(frame, `
                 <div class="title">${i18n("nextSwitch")}</div>
                 <button type="button" class="closeSwitch">
                   <svg viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg" p-id="2754">
@@ -8061,9 +8563,9 @@
                 let index = "<b>" + (i + 1) + "</b>: ";
                 if (target) {
                     let targetInner = target.innerText.trim();
-                    span.innerHTML = index + (targetInner || link);
+                    setHTML(span, index + (targetInner || link));
                 } else {
-                    span.innerHTML = index + "Not Found";
+                    setHTML(span, index + "Not Found");
                 }
                 span.title = link;
                 span.addEventListener("click", e => {
@@ -8180,7 +8682,6 @@
               transition: transform .15s ease-in-out;
               float: right;
               cursor: pointer;
-              overflow: hidden;
               background-color: unset!important;
              }
              #pagetual-picker button:hover {
@@ -8199,10 +8700,11 @@
              #pagetual-picker>.logoIcon.showSign>svg>path {
               fill: gray!important;
              }
-             #pagetual-picker textarea{
+             #pagetual-picker textarea,
+             #pagetual-picker input[list] {
               display: inline-block;
               width: calc(100% - 65px);
-              height: 20px;
+              height: 24px;
               min-width: 250px;
               max-width: calc(65vw - 50px);
               min-height: unset;
@@ -8223,7 +8725,8 @@
               box-shadow: 0 1px 5px 1px #ddd;
               overflow-wrap: anywhere;
              }
-             #pagetual-picker textarea:focus {
+             #pagetual-picker textarea:focus,
+             #pagetual-picker input[list]:focus {
               color: black;
               background-color: #fff;
               border-color: #80bdff;
@@ -8370,11 +8873,20 @@
              #pagetual-picker.showDetail .addProp {
               display: flex;
              }
-             #pagetual-picker .addProp>button {
+             #pagetual-picker .addProp>button,
+             #pagetual-picker .propForm>button {
               font-size: 30px;
               font-family: Arial,sans-serif;
               line-height: 35px;
               color: #161616;
+             }
+             #pagetual-picker .propForm:not([hidden]) {
+              display: flow-root;
+              clear: both;
+              padding-top: 10px;
+             }
+             #pagetual-picker:not(.showDetail) .propForm {
+              display: none;
              }
              #pagetual-picker #edit{
               -webkit-animation: jumpAnimation .6s 5;
@@ -8413,7 +8925,7 @@
             this.allSignDiv = [];
             let frame = document.createElement("div");
             frame.id = "pagetual-picker";
-            frame.innerHTML = createHTML(`
+            setHTML(frame, `
                 <button title="Pagetual" type="button" class="logoIcon">
                   <svg width="30" height="30" class="upSvg pagetual" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg"><path d="M296 440c-44.1 0-80 35.9-80 80s35.9 80 80 80 80-35.9 80-80-35.9-80-80-80z" style="fill: #604b4a;" fill="#604b4a"></path><path d="M960 512c0-247-201-448-448-448S64 265 64 512c0 1.8 0.1 3.5 0.1 5.3 0 0.9-0.1 1.8-0.1 2.7h0.2C68.5 763.3 267.7 960 512 960c236.2 0 430.1-183.7 446.7-415.7 0.1-0.8 0.1-1.6 0.2-2.3 0.4-4.6 0.5-9.3 0.7-13.9 0.1-2.7 0.4-5.3 0.4-8h-0.2c0-2.8 0.2-5.4 0.2-8.1z m-152 8c0 44.1-35.9 80-80 80s-80-35.9-80-80 35.9-80 80-80 80 35.9 80 80zM512 928C284.4 928 99 744.3 96.1 517.3 97.6 408.3 186.6 320 296 320c110.3 0 200 89.7 200 200 0 127.9 104.1 232 232 232 62.9 0 119.9-25.2 161.7-66-66 142.7-210.4 242-377.7 242z" style="fill: #604b4a;" fill="#604b4a"></path></svg>
                 </button>
@@ -8422,10 +8934,13 @@
                   <svg viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg"><path d="M512 128c212 0 384 172 384 384s-172 384-384 384-384-172-384-384 172-384 384-384m0-64C264.8 64 64 264.8 64 512s200.8 448 448 448 448-200.8 448-448S759.2 64 512 64z m238.4 254.4l-45.6-45.6L512 467.2 318.4 273.6l-45.6 45.6L467.2 512 273.6 705.6l45.6 45.6L512 557.6l193.6 193.6 45.6-45.6L557.6 512l192.8-193.6z" style="fill: #604b4a;" fill="#604b4a"></path></svg>
                 </button>
                 <div class="allpath" title="${i18n("switchSelector")}"></div>
-                <div>
+                <div style="display: flex;">
                   <textarea class="selector" spellcheck="false" name="selector" placeholder="${i18n("pickerPlaceholder")}"></textarea>
                   <button id="check" title="${i18n("pickerCheck")}" type="button">
                     <svg viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg"><path d="M512 128a384 384 0 1 0 0 768 384 384 0 0 0 0-768z m0-85.333333c259.2 0 469.333333 210.133333 469.333333 469.333333s-210.133333 469.333333-469.333333 469.333333S42.666667 771.2 42.666667 512 252.8 42.666667 512 42.666667zM696.149333 298.666667L768 349.866667 471.594667 725.333333 256 571.733333l53.888-68.266666 143.744 102.4z" style="fill: #604b4a;" fill="#604b4a"></path></svg>
+                  </button>
+                  <button id="pick" title="${i18n("picker")}" type="button" style="margin-left: 10px;">
+                    <svg style="color: #604b4a;" viewBox="0 0 24 24" version="1.1" xmlns="http://www.w3.org/2000/svg"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V6a2 2 0 0 1 2-2h2M4 16v2a2 2 0 0 0 2 2h2m8-16h2a2 2 0 0 1 2 2v2m-4 12h2a2 2 0 0 0 2-2v-2M9 12h6m-3-3v6"></path></svg>
                   </button>
                 </div>
                 <div class="bottom">
@@ -8456,6 +8971,11 @@
                 <button id="loadNow" class="command" title="${i18n("loadNow")}" type="button">${i18n("loadNow")}</button>
                 <button id="autoScroll" class="command" title="${i18n("toggleAutoScroll")}" type="button"></button>
                 <button id="ruleRequest" class="command" title="${i18n("ruleRequest")}" type="button">${i18n("ruleRequest")}</button>
+                <form class="propForm" hidden>
+                  <input name="propName" list="pagetual-rule-props" placeholder="${i18n("propName")}" aria-label="${i18n("propName")}" autocomplete="off" required />
+                  <datalist id="pagetual-rule-props"></datalist>
+                  <button title="${i18n("addOtherProp")}" type="submit">+</button>
+                </form>
                 <div>
                   <textarea class="tempRule" spellcheck="false" placeholder="{Rule object}" title="Rule for current site"></textarea>
                   <button id="showDetail" title="" type="button">
@@ -8538,8 +9058,19 @@
                 setListData("autoScroll", location.host + location.pathname, autoScroll);
                 startAutoScroll();
             }, true);
-            addOtherProp.addEventListener("click", e => {
-                let propName = prompt(i18n("propName"), "author");
+            let propForm = frame.querySelector(".propForm"), propInput = propForm.elements.propName;
+            addOtherProp.addEventListener("click", async e => {
+                if (!propForm.hidden) return propForm.hidden = true;
+                let props = new Set([await getData("pickerLastProp") || "author", ..."author name url example action autopagerizeEvents nextLink pageElement nextLinkByUrl nextLinkByJs pageElementByJs insert insertPos replaceElement loadMore wait waitElement sleep css pageElementCss init initRun pageInit pageAction iframeInit filter autoClick history pinUrl stopSign pageNum pageBar pageBarText pagePre include exclude enable autoLoadNum clickMode delay fitWidth hookUrl lazyImgSrc listenUrlChange listenHashChange lockScroll manualMode openInNewTab pageElementStyle preloadImages rate refreshByClick sideController wheel".split(" ")]);
+                setHTML(propInput.list, "");
+                props.forEach(prop => propInput.list.appendChild(new Option(prop, prop)));
+                propForm.hidden = false;
+                propInput.value = "";
+                propInput.focus();
+            }, true);
+            propForm.addEventListener("submit", e => {
+                e.preventDefault();
+                let propName = propInput.value.trim();
                 if (!propName) return;
                 let propValue = prompt(i18n("propValue"));
                 if (!propValue) return;
@@ -8550,10 +9081,12 @@
                     author = propValue;
                     storage.setItem("author", propValue);
                 }
-                let editTemp = self.getTempRule(false, true);
+                let editTemp = self.getTempRule(true, true);
                 if (!editTemp) return;
                 editTemp[propName] = propValue;
                 self.tempRule.value = JSON.stringify(editTemp, null, 4);
+                if (propName !== "nextLink" && propName !== "pageElement") storage.setItem("pickerLastProp", propName);
+                propForm.hidden = true;
             }, true);
             addOtherProp.addEventListener("contextmenu", e => {
                 e.preventDefault();
@@ -8692,13 +9225,24 @@
                 self.clearSigns();
             });
             checkBtn.addEventListener("click", e => {
-                self.checkInputSelector();
+                let error;
+                self.checkInputSelector(true, e => error = e);
+                if (error) {
+                    showTips(error.message.replace(/^[\s\S]*?: /, "").replace(/&/g, "&amp;").replace(/</g, "&lt;"), "", 5000);
+                    return;
+                }
                 if (this.selectorInput.value && self.foundEle) {
                     debug(self.foundEle);
                     self.foundEle[0].scrollIntoView({ behavior: "smooth" });
                     _GM_setClipboard(this.selectorInput.value);
                     showTips(i18n("copied"));
                 } else showTips("Null");
+            });
+            frame.querySelector("#pick").addEventListener("click", e => {
+                if (!self.showSign) logoBtn.click();
+                self.clearSigns();
+                frame.style.display = "none";
+                document.documentElement.appendChild(self.mainSignDiv);
             });
             xpath.addEventListener("click", e => {
                 if (!selectorInput.value) {
@@ -8753,6 +9297,7 @@
                 let target = self.getTarget(e.target);
                 let selector = self.getSelectorFromEle(target);
                 selectorInput.value = selector;
+                frame.style.display = "";
                 self.setSelectorDiv(selector);
             };
         }
@@ -8868,7 +9413,7 @@
 
         setSelectorDiv(selector) {
             let self = this;
-            this.allpath.innerHTML = createHTML("");
+            setHTML(this.allpath, "");
             if (selector) {
                 if (this.xpath.checked) {
                     let span = document.createElement("span");
@@ -8915,12 +9460,12 @@
             this.allpath.appendChild(span);
         }
 
-        checkInputSelector(fill = true) {
+        checkInputSelector(fill = true, onError) {
             let self = this;
             this.clearSigns();
-            if (!this.selectorInput.value) return;
-            let eles = getAllElements(this.selectorInput.value, document);
             this.foundEle = null;
+            if (!this.selectorInput.value) return;
+            let eles = getAllElements(this.selectorInput.value, document, null, onError);
             if (eles && eles.length > 0) {
                 this.foundEle = eles;
                 eles.forEach(ele => {
@@ -8944,6 +9489,7 @@
             this.init();
             if (this.inPicker) return;
             this.inPicker = true;
+            this.frame.style.display = "";
             if (!this.styleEle || !this.styleEle.parentNode) {
                 this.styleEle = _GM_addStyle(this.cssText);
             }
@@ -8979,7 +9525,7 @@
     }
     const picker = new Picker();
 
-    var editor, editorChanged = false, customRulesInput;
+    var editor, editorChanged = false, customRulesInput, wedata2githubInputRef;
     function createEdit() {
         var options = {
             mode: 'code',
@@ -9034,7 +9580,7 @@
                 configCon.appendChild(container);
             }
             container.style.height = '800px';
-            container.innerHTML = "";
+            setHTML(container, "");
             try {
                 editor = new _unsafeWindow.JSONEditor(container, options);
                 editor.set(ruleParser.customRules);
@@ -9126,7 +9672,7 @@
                 let starButton = document.createElement("a");
                 starButton.href = "https://github.com/hoothin/UserScripts#star";
                 starButton.className = "js-toggler-target rounded-left-2 btn-with-aria-count btn-sm btn";
-                starButton.innerHTML = createHTML('<svg height="16" viewBox="0 0 16 16" version="1.1" width="16" class="octicon octicon-star d-inline-block mr-2"><path d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.751.751 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Zm0 2.445L6.615 5.5a.75.75 0 0 1-.564.41l-3.097.45 2.24 2.184a.75.75 0 0 1 .216.664l-.528 3.084 2.769-1.456a.75.75 0 0 1 .698 0l2.77 1.456-.53-3.084a.75.75 0 0 1 .216-.664l2.24-2.183-3.096-.45a.75.75 0 0 1-.564-.41L8 2.694Z"></path></svg><span class="d-inline">Star</span>');
+                setHTML(starButton, '<svg height="16" viewBox="0 0 16 16" version="1.1" width="16" class="octicon octicon-star d-inline-block mr-2"><path d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.751.751 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Zm0 2.445L6.615 5.5a.75.75 0 0 1-.564.41l-3.097.45 2.24 2.184a.75.75 0 0 1 .216.664l-.528 3.084 2.769-1.456a.75.75 0 0 1 .698 0l2.77 1.456-.53-3.084a.75.75 0 0 1 .216-.664l2.24-2.183-3.096-.45a.75.75 0 0 1-.564-.41L8 2.694Z"></path></svg><span class="d-inline">Star</span>');
                 starButton.style.float = "right";
                 document.querySelector(".Layout-main>h2").appendChild(starButton);
                 return true;
@@ -9182,7 +9728,7 @@
                 importBtn.style.fontSize = "20px";
                 importBtn.addEventListener("click", e => {
                     let parentNode = importBtn.parentNode;
-                    if (!parentNode) return;
+                    if (!parentNode || !e.isTrusted) return;
                     parentNode.removeChild(importBtn);
                     try {
                         let rules = parentNode.innerText.trim();
@@ -9376,11 +9922,11 @@
                   padding: 0!important;
                  }
                  #saveBtn {
-                  width: 60vw;
+                  width: var(--config-width, 60vw);
                   position: fixed;
                   z-index: 999;
                   bottom: 0;
-                  left: 20vw;
+                  left: var(--config-left, 20vw);
                   font-size: xx-large;
                   opacity: 0.6;
                   cursor: pointer;
@@ -9424,9 +9970,9 @@
                 let rulesExample = document.querySelector("#user-content-rules-example+a,#rules-example>a");
                 if (rulesExample) {
                     rulesExample.innerText = i18n("rulesExample");
-                    if (lang == "zh-CN") {
+                    if (langName == "zh-CN") {
                         rulesExample.href = rulesExample.href.replace("en", "cn");
-                    } else if (lang == "zh-TW" || lang == "zh-HK") {
+                    } else if (langName == "zh-TW" || langName == "zh-HK") {
                         rulesExample.href = rulesExample.href.replace("/en", "");
                     }
                 }
@@ -9454,16 +10000,16 @@
                 this.item.dataset.id = id;
                 let url = document.createElement("a");
                 url.href = ruleUrl.url;
-                url.innerHTML = ruleUrl.url;
+                setHTML(url, ruleUrl.url);
                 url.title = ruleUrl.url;
                 let up = document.createElement("span");
-                up.innerHTML = "↑ ";
+                setHTML(up, "↑ ");
                 up.title = i18n("sortTitle");
                 let down = document.createElement("span");
-                down.innerHTML = "↓ ";
+                setHTML(down, "↓ ");
                 down.title = i18n("sortTitle");
                 let del = document.createElement("span");
-                del.innerHTML = "× ";
+                setHTML(del, "× ");
                 up.onclick = e => {
                     this.moveUp();
                 };
@@ -9487,7 +10033,7 @@
                     let rulesLength = ruleParser.rules.reduce((acc, cur) => acc + (cur.from == id ? 1 : 0), 0);
                     let idSpan = document.createElement("span");
                     idSpan.style.float = "right";
-                    idSpan.innerHTML = `[rules: ${rulesLength}]`;
+                    setHTML(idSpan, `[rules: ${rulesLength}]`);
                     this.item.appendChild(idSpan);
                     this.idSpan = idSpan;
                 }
@@ -9496,7 +10042,7 @@
             updateNum() {
                 if (ruleParser.rules) {
                     let rulesLength = ruleParser.rules.reduce((acc, cur) => acc + (cur.from == this.item.dataset.id ? 1 : 0), 0);
-                    this.idSpan.innerHTML = `[rules: ${rulesLength}]`;
+                    setHTML(this.idSpan, `[rules: ${rulesLength}]`);
                 }
             }
             saveSort() {
@@ -9603,7 +10149,7 @@
 
         let rulebarList = [], updateFail = false;
         updateP.className = "updateDate";
-        updateP.innerHTML = passStr;
+        setHTML(updateP, passStr);
         updateP.title = i18n("update") + " - " + pastDate;
         configCon.appendChild(updateP);
         if (ruleUrls) {
@@ -9614,7 +10160,7 @@
             });
         }
         let customUrlsTitle = document.createElement("h2");
-        customUrlsTitle.innerHTML = i18n("customUrls");
+        setHTML(customUrlsTitle, i18n("customUrls"));
         configCon.appendChild(customUrlsTitle);
         let customUrlsInput = document.createElement("textarea");
         customUrlsInput.style.width = "100%";
@@ -9631,7 +10177,7 @@
         let upBtnImgTitle = document.createElement("h2");
         upBtnImgTitle.style.whiteSpace = "nowrap";
         upBtnImgTitle.style.overflow = "auto";
-        upBtnImgTitle.innerHTML = i18n("upBtnImg");
+        setHTML(upBtnImgTitle, i18n("upBtnImg"));
         upBtnImg.appendChild(upBtnImgTitle);
         let upBtnImgInput = document.createElement("input");
         upBtnImgInput.style.width = "100%";
@@ -9647,7 +10193,7 @@
         let downBtnImgTitle = document.createElement("h2");
         downBtnImgTitle.style.whiteSpace = "nowrap";
         downBtnImgTitle.style.overflow = "auto";
-        downBtnImgTitle.innerHTML = i18n("downBtnImg");
+        setHTML(downBtnImgTitle, i18n("downBtnImg"));
         downBtnImg.appendChild(downBtnImgTitle);
         let downBtnImgInput = document.createElement("input");
         downBtnImgInput.style.width = "100%";
@@ -9663,7 +10209,7 @@
         let sideControllerIconTitle = document.createElement("h2");
         sideControllerIconTitle.style.whiteSpace = "nowrap";
         sideControllerIconTitle.style.overflow = "auto";
-        sideControllerIconTitle.innerHTML = i18n("sideControllerIcon");
+        setHTML(sideControllerIconTitle, i18n("sideControllerIcon"));
         sideControllerIconDiv.appendChild(sideControllerIconTitle);
         let sideControllerIconInput = document.createElement("input");
         sideControllerIconInput.style.width = "100%";
@@ -9682,7 +10228,7 @@
         let loadingTextTitle = document.createElement("h2");
         loadingTextTitle.style.whiteSpace = "nowrap";
         loadingTextTitle.style.overflow = "auto";
-        loadingTextTitle.innerHTML = i18n("loadingTextTitle");
+        setHTML(loadingTextTitle, i18n("loadingTextTitle"));
         loadingText.appendChild(loadingTextTitle);
         let loadingTextInput = document.createElement("input");
         loadingTextInput.value = rulesData.loadingText || '';
@@ -9698,7 +10244,7 @@
         let opacityTitle = document.createElement("h2");
         opacityTitle.style.whiteSpace = "nowrap";
         opacityTitle.style.overflow = "visible";
-        opacityTitle.innerHTML = i18n("opacity");
+        setHTML(opacityTitle, i18n("opacity"));
         opacity.appendChild(opacityTitle);
         let opacityInput = document.createElement("input");
         opacityInput.value = rulesData.opacity * 100;
@@ -9720,7 +10266,7 @@
         let pageElementCss = document.createElement("div");
         pageElementCss.style.marginBottom = "30px";
         let pageElementCssTitle = document.createElement("h2");
-        pageElementCssTitle.innerHTML = i18n("pageElementCss");
+        setHTML(pageElementCssTitle, i18n("pageElementCss"));
         pageElementCss.appendChild(pageElementCssTitle);
         let pageElementCssInput = document.createElement("input");
         pageElementCssInput.value = rulesData.pageElementCss || '';
@@ -9735,7 +10281,7 @@
         let customCss = document.createElement("div");
         customCss.style.marginBottom = "50px";
         let customCssTitle = document.createElement("h2");
-        customCssTitle.innerHTML = i18n("customCss");
+        setHTML(customCssTitle, i18n("customCss"));
         customCss.appendChild(customCssTitle);
         let customCssInput = document.createElement("textarea");
         customCssInput.value = rulesData.customCss || '';
@@ -9757,7 +10303,7 @@
         function createCheckbox(innerText, val, tag, parentCheck, otherType, alwaysShow) {
             if (typeof val == 'undefined') val = "";
             let title = document.createElement(tag || "h3");
-            title.innerHTML = innerText;
+            setHTML(title, innerText);
             title.style.overflowWrap = "normal";
             let input = document.createElement("input");
             if (otherType === 'key') {
@@ -9825,6 +10371,12 @@
         let sideControllerLoadNowInput = createCheckbox(i18n("loadNow"), rulesData.sideControllerLoadNow !== false, "h4", sideControllerInput);
         let enableDebugInput = createCheckbox(i18n("enableDebug"), rulesData.enableDebug != false);
         let enableHistoryInput = createCheckbox(i18n("enableHistory"), rulesData.enableHistory === true);
+        let autopagerizeEventsInput = createCheckbox(i18n("autopagerizeEvents"), rulesData.autopagerizeEvents);
+        let nextPageDocEventInput = createCheckbox("GM_AutoPagerizeNextPageDoc", rulesData.nextPageDocEvent || "GM_AutoPagerizeNextPageDoc", "h4", autopagerizeEventsInput, "text");
+        let nodeInsertedEventInput = createCheckbox("AutoPagerize_DOMNodeInserted", rulesData.nodeInsertedEvent || "AutoPagerize_DOMNodeInserted", "h4", autopagerizeEventsInput, "text");
+        let nextPageLoadedEventInput = createCheckbox("GM_AutoPagerizeNextPageLoaded", rulesData.nextPageLoadedEvent || "GM_AutoPagerizeNextPageLoaded", "h4", autopagerizeEventsInput, "text");
+        [nextPageDocEventInput, nodeInsertedEventInput, nextPageLoadedEventInput].forEach(input => input.style.cssText += "width: 100%; max-width: 350px; float: none; display: block; box-sizing: border-box;");
+        nextPageDocEventInput.parentNode.parentNode.parentNode.style.cssText = "display: flex; flex-direction: column;";
         let enableHistoryAfterInsertInput = createCheckbox(i18n("enableHistoryAfterInsert"), rulesData.enableHistoryAfterInsert === true, "h4", enableHistoryInput);
         let openInNewTabInput = createCheckbox(i18n("openInNewTab"), rulesData.openInNewTab != false);
         let hidePageBarInput = createCheckbox(i18n("hideBarTips"), rulesData.opacity == 0);
@@ -9841,6 +10393,7 @@
         let arrowToScrollInput = createCheckbox(i18n("arrowToScroll"), rulesData.arrowToScroll);
         let contentVisibilityInput = createCheckbox(i18n("contentVisibility"), rulesData.contentVisibility);
         let wedata2githubInput = createCheckbox(i18n("wedata2github"), rulesData.wedata2github);
+        wedata2githubInputRef = wedata2githubInput;
         let customFirstInput = createCheckbox(i18n("customFirst"), rulesData.customFirst);
         let lastPageTipsInput = createCheckbox(i18n("lastPageTips"), rulesData.lastPageTips);
         let updateNotificationInput = createCheckbox(i18n("updateNotification"), rulesData.updateNotification != false);
@@ -9875,6 +10428,7 @@
         }
 
         updateP.onclick = e => {
+            if (!e.isTrusted) return;
             updateFail = false;
             //ruleParser.rules = [];
             showTips(i18n("beginUpdate"), "", 30000);
@@ -9888,7 +10442,7 @@
                     }
                     if (click2import) click2import.style.display = "none";
                 }
-                updateP.innerHTML = i18n("passSec", 0);
+                setHTML(updateP, i18n("passSec", 0));
                 updateP.title = i18n("update");
                 rulebarList.forEach(rulebar => {
                     rulebar.updateNum();
@@ -9896,16 +10450,16 @@
             }, (rule, err) => {
                 if (rule.id == 1) {
                     showTips(`Failed to update wedata rules! Try to switch to wedata mirror!`);
-                    wedata2githubInput.scrollIntoView({ behavior: "smooth" });
+                    wedata2githubInput.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" });
                 } else {
                     showTips(`Failed to update ${rule.url} rules!`);
                 }
                 debug(err);
                 updateFail = true;
-            });
+            }, false, true);
         };
         let customRulesTitle = document.createElement("h2");
-        customRulesTitle.innerHTML = i18n("customRules", /tree/.test(location.href) ? location.href.replace('tree', 'edit').replace(/\/$/, '') + '/pagetualRules.json' : 'https://github.com/hoothin/UserScripts/edit/master/Pagetual/pagetualRules.json');
+        setHTML(customRulesTitle, i18n("customRules", /tree/.test(location.href) ? location.href.replace('tree', 'edit').replace(/\/$/, '') + '/pagetualRules.json' : 'https://github.com/hoothin/UserScripts/edit/master/Pagetual/pagetualRules.json'));
         configCon.appendChild(customRulesTitle);
         customRulesInput = document.createElement("textarea");
         customRulesInput.spellcheck = false;
@@ -9950,11 +10504,39 @@
         configCon.appendChild(blacklistBtn);
         configCon.appendChild(blacklistInput);
         let saveBtn = document.createElement("button");
-        saveBtn.innerHTML = i18n("save");
+        langSelect.onchange = e => {
+            rulesData.lang = langSelect.value || "";
+            storage.setItem("rulesData", rulesData);
+            setTimeout(() => {
+                location.reload();
+            }, 500);
+        };
+        setHTML(saveBtn, i18n("save"));
         saveBtn.id = "saveBtn";
         configCon.appendChild(saveBtn);
+        saveBtn.style.display = "none";
+        const syncSaveBtnLayout = () => {
+            if (!configCon || !saveBtn) return;
+            const rect = configCon.getBoundingClientRect();
+            if (rect.width > 0) {
+                document.documentElement.style.setProperty("--config-left", `${rect.left}px`);
+                document.documentElement.style.setProperty("--config-width", `${rect.width}px`);
+                saveBtn.style.display = "";
+            } else {
+                saveBtn.style.display = "none";
+            }
+        };
+        syncSaveBtnLayout();
+        window.addEventListener("resize", syncSaveBtnLayout);
+        if (window.ResizeObserver) {
+            const saveBtnResizeObserver = new ResizeObserver(() => {
+                syncSaveBtnLayout();
+            });
+            saveBtnResizeObserver.observe(configCon);
+        }
         saveBtn.onclick = e => {
             try {
+                if (!e.isTrusted) return;
                 let customRules;
                 if (editor) {
                     if (editorChanged) {
@@ -10014,6 +10596,10 @@
             rulesData.enableDebug = enableDebugInput.checked;
             rulesData.updateNotification = updateNotificationInput.checked;
             rulesData.enableHistory = enableHistoryInput.checked;
+            rulesData.autopagerizeEvents = autopagerizeEventsInput.checked;
+            rulesData.nextPageDocEvent = nextPageDocEventInput.value.trim();
+            rulesData.nodeInsertedEvent = nodeInsertedEventInput.value.trim();
+            rulesData.nextPageLoadedEvent = nextPageLoadedEventInput.value.trim();
             rulesData.enableHistoryAfterInsert = enableHistoryAfterInsertInput.checked;
             rulesData.openInNewTab = openInNewTabInput.checked;
             rulesData.hideLoadingIcon = hideLoadingIconInput.checked;
@@ -10095,7 +10681,7 @@
         return true;
     }
 
-    function updateRules (success, fail, keepCache) {
+    function updateRules (success, fail, keepCache, forceWedataMirrorFallback) {
         if (!storage.supportCrossSave()) {
             fail({url:''}, "Not support cross storage");
             showTips("Current platform do not support cross storage!");
@@ -10111,6 +10697,27 @@
         let allOk = true;
         let preLength = ruleParser.rules.length;
         let fetchVersion = -1;
+        let triedWedataMirrorFallback = false;
+        function switchToWedataMirrorOnFail(rule) {
+            if (!rule || rule.id !== 1 || rulesData.wedata2github || (updateDate && !forceWedataMirrorFallback)) {
+                return false;
+            }
+            rulesData.wedata2github = true;
+            storage.setItem("rulesData", rulesData);
+            if (wedata2githubInputRef) {
+                wedata2githubInputRef.checked = true;
+            }
+            if (ruleUrls && ruleUrls.length > 0) {
+                for (let i = 0; i < ruleUrls.length; i++) {
+                    if (ruleUrls[i].id === 1) {
+                        ruleUrls[i].url = wedataMirrorRulesUrl;
+                        break;
+                    }
+                }
+            }
+            rule.url = wedataMirrorRulesUrl;
+            return true;
+        }
         async function needUpdate(url, id) {
             if (!/^https:\/\/hoothin\.github\.io\/|\/hoothin\/UserScripts\/.*\/Pagetual\/pagetualRules\.json/i.test(url)) {
                 return true;
@@ -10177,6 +10784,17 @@
                 if (await needUpdate(rule.url, rule.id)) {
                     ruleParser.addRuleByUrl(rule.url, rule.id, (json, err) => {
                         if (!json) {
+                            if (!triedWedataMirrorFallback && switchToWedataMirrorOnFail(rule)) {
+                                triedWedataMirrorFallback = true;
+                                ruleParser.addRuleByUrl(rule.url, rule.id, (retryJson, retryErr) => {
+                                    if (!retryJson) {
+                                        allOk = false;
+                                        fail(rule, retryErr);
+                                    }
+                                    addNextRule();
+                                });
+                                return;
+                            }
                             allOk = false;
                             fail(rule, err);
                         }
@@ -10279,7 +10897,7 @@
     }
 
     let pageReady = false;
-    function initRules(callback) {
+    async function initRules(callback) {
         charset = (document.characterSet || document.charset || document.inputEncoding);
         let equiv = document.querySelector('[http-equiv="Content-Type"]');
         if (equiv && equiv.content) {
@@ -10294,7 +10912,7 @@
             /*0 wedata格式，1 pagetual格式*/
             ruleUrls = [{
                 id: 1,
-                url: data && data.wedata2github ? 'https://hoothin.github.io/UserScripts/Pagetual/items_all.json' : 'http://wedata.net/databases/AutoPagerize/items_all.json',
+                url: data && data.wedata2github ? wedataMirrorRulesUrl : wedataRulesUrl,
                 type: 0
             }];
             if (data) {
@@ -10315,6 +10933,9 @@
             }
             if (rulesData.lang) {
                 setLang(rulesData.lang);
+                if (langName === 'zh-CN') {
+                    configPage.unshift(cnConfigPage);
+                }
             }
             if (rulesData.firstRun && storage.supportCrossSave()) {
                 rulesData.firstRun = false;
@@ -10328,7 +10949,9 @@
                 }, 100);
             }
             _GM_registerMenuCommand(i18n("configure"), () => {
-                _GM_openInTab(rulesData.configPage || configPage[0], {active: true});
+                if (window.top == window.self) {
+                    _GM_openInTab(rulesData.configPage || configPage[0], {active: true});
+                }
             });
             if (rulesData.blacklist && rulesData.blacklist.length > 0) {
                 let href = location.href.slice(0, 500);
@@ -10411,7 +11034,7 @@
                     rulesData.updateNotification = true;
                 }
                 if (typeof(rulesData.initRun) == "undefined") {
-                    rulesData.initRun = true;
+                    rulesData.initRun = false;
                 }
                 if (typeof(rulesData.preload) == "undefined") {
                     rulesData.preload = false;
@@ -10624,10 +11247,12 @@
                 var doc = null, response = res.response;
                 try {
                     doc = document.implementation.createHTMLDocument('');
-                    doc.documentElement.innerHTML = response;
+                    setHTML(doc.documentElement, response, doc);
                 } catch (e) {
                     debug('parse error:' + e.toString());
                 }
+                if (!ruleParser.allowAutoPaging(doc)) return callback(false);
+                ruleParser.notifyNextPageDoc(doc);
                 let pageElement = null;
                 let preCode = ruleParser.curSiteRule.pagePre;
                 if (preCode) {
@@ -10642,7 +11267,7 @@
                         }
                         if (typeof preResult !== "undefined") {
                             if (typeof preResult === "string") {
-                                doc.documentElement.innerHTML = preResult;
+                                setHTML(doc.documentElement, preResult, doc);
                             } else pageElement = preResult;
                         }
                     } catch(e) {
@@ -10669,6 +11294,11 @@
                     if (!ruleParser.curSiteRule.smart || !xhrFailed) {
                         xhrFailed = true;
                         return callback(false);
+                    } else {
+                        if (!ruleParser.curSiteRule.sleep) {
+                            ruleParser.curSiteRule.sleep = 1000;
+                            return callback(false);
+                        }
                     }
                 }
                 if (inCors && (!pageElement || pageElement.length == 0) && ruleParser.curSiteRule.smart) {
@@ -10992,7 +11622,7 @@
 
     const loadingCSS = `font-size: initial; text-indent: unset; display: block; position: initial; margin: auto auto 5px auto; shape-rendering: auto; vertical-align: middle; visibility: visible; width: initial; height: initial; text-align: center; color: #6e6e6e; flex: 0;`;
     function setLoadingDiv(loadingText) {
-        loadingDiv.innerHTML = createHTML(`<p class="pagetual_loading_text" style="${loadingCSS}display: inline-block;width: 100%;">${loadingText}</p>${rulesData.hideLoadingIcon ? "" : `<div class="pagetual_loading"><svg width="50" height="50" style="position:relative;cursor: pointer;width: 50px;height: 50px;vertical-align: middle;fill: currentColor;overflow: hidden;" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg"><path d="M296 440c-44.1 0-80 35.9-80 80s35.9 80 80 80 80-35.9 80-80-35.9-80-80-80z" style="fill: #6e6e6e;" fill="#6e6e6e"></path><path d="M960 512c0-247-201-448-448-448S64 265 64 512c0 1.8 0.1 3.5 0.1 5.3 0 0.9-0.1 1.8-0.1 2.7h0.2C68.5 763.3 267.7 960 512 960c236.2 0 430.1-183.7 446.7-415.7 0.1-0.8 0.1-1.6 0.2-2.3 0.4-4.6 0.5-9.3 0.7-13.9 0.1-2.7 0.4-5.3 0.4-8h-0.2c0-2.8 0.2-5.4 0.2-8.1z m-152 8c0 44.1-35.9 80-80 80s-80-35.9-80-80 35.9-80 80-80 80 35.9 80 80zM512 928C284.4 928 99 744.3 96.1 517.3 97.6 408.3 186.6 320 296 320c110.3 0 200 89.7 200 200 0 127.9 104.1 232 232 232 62.9 0 119.9-25.2 161.7-66-66 142.7-210.4 242-377.7 242z" style="fill: #6e6e6e;" fill="#6e6e6e"></path></svg></div>`}`);
+        setHTML(loadingDiv, `<p class="pagetual_loading_text" style="${loadingCSS}display: inline-block;width: 100%;">${loadingText}</p>${rulesData.hideLoadingIcon ? "" : `<div class="pagetual_loading"><svg width="50" height="50" style="position:relative;cursor: pointer;width: 50px;height: 50px;vertical-align: middle;fill: currentColor;overflow: hidden;" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg"><path d="M296 440c-44.1 0-80 35.9-80 80s35.9 80 80 80 80-35.9 80-80-35.9-80-80-80z" style="fill: #6e6e6e;" fill="#6e6e6e"></path><path d="M960 512c0-247-201-448-448-448S64 265 64 512c0 1.8 0.1 3.5 0.1 5.3 0 0.9-0.1 1.8-0.1 2.7h0.2C68.5 763.3 267.7 960 512 960c236.2 0 430.1-183.7 446.7-415.7 0.1-0.8 0.1-1.6 0.2-2.3 0.4-4.6 0.5-9.3 0.7-13.9 0.1-2.7 0.4-5.3 0.4-8h-0.2c0-2.8 0.2-5.4 0.2-8.1z m-152 8c0 44.1-35.9 80-80 80s-80-35.9-80-80 35.9-80 80-80 80 35.9 80 80zM512 928C284.4 928 99 744.3 96.1 517.3 97.6 408.3 186.6 320 296 320c110.3 0 200 89.7 200 200 0 127.9 104.1 232 232 232 62.9 0 119.9-25.2 161.7-66-66 142.7-210.4 242-377.7 242z" style="fill: #6e6e6e;" fill="#6e6e6e"></path></svg></div>`}`);
     }
 
     var upSvg = `<svg width="30" height="30" class="upSvg pagetual" style="display:initial;position:relative;cursor: pointer;margin: 0 8px;width: 30px;height: 30px;vertical-align: baseline;fill: currentColor;overflow: hidden;" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg"><path d="M296 440c-44.1 0-80 35.9-80 80s35.9 80 80 80 80-35.9 80-80-35.9-80-80-80z" style="fill: #604b4a;" fill="#604b4a"></path><path d="M960 512c0-247-201-448-448-448S64 265 64 512c0 1.8 0.1 3.5 0.1 5.3 0 0.9-0.1 1.8-0.1 2.7h0.2C68.5 763.3 267.7 960 512 960c236.2 0 430.1-183.7 446.7-415.7 0.1-0.8 0.1-1.6 0.2-2.3 0.4-4.6 0.5-9.3 0.7-13.9 0.1-2.7 0.4-5.3 0.4-8h-0.2c0-2.8 0.2-5.4 0.2-8.1z m-152 8c0 44.1-35.9 80-80 80s-80-35.9-80-80 35.9-80 80-80 80 35.9 80 80zM512 928C284.4 928 99 744.3 96.1 517.3 97.6 408.3 186.6 320 296 320c110.3 0 200 89.7 200 200 0 127.9 104.1 232 232 232 62.9 0 119.9-25.2 161.7-66-66 142.7-210.4 242-377.7 242z" style="fill: #604b4a;" fill="#604b4a"></path></svg>`;
@@ -11264,14 +11894,6 @@
                 let action = e.data.action;
                 let detail = e.data.detail;
                 switch (action) {
-                    case "config":
-                        if (!detail || typeof detail !== 'object') return;
-                        rulesData = {
-                            ...rulesData,
-                            ...detail
-                        }
-                        storage.setItem("rulesData", rulesData);
-                        break;
                     case "nextPage":
                         if (detail === "" || detail === null) return;
                         detail = parseInt(detail) || 0;
@@ -11339,7 +11961,7 @@
                 let scrollH = Math.max(document.documentElement.scrollHeight, getBody(document).scrollHeight);
                 if (scrollH && curScroll <= 60) {
                     if (sideController.inited && sideController.pagenum.innerHTML !== "1") {
-                        sideController.pagenum.innerHTML = createHTML("1");
+                        setHTML(sideController.pagenum, "1");
                     }
                 }
                 if (ruleParser.curSiteRule.lockScroll) {
@@ -11513,10 +12135,10 @@
         let _time = 1500;
         if (href) {
             _time = 3500;
-            tipsWords.innerHTML = createHTML(`<a href='${href}' target='_blank'>${content}</a>`);
+            setHTML(tipsWords, `<a href='${href}' target='_blank'>${content}</a>`);
             tipsWords.style.pointerEvents = 'all';
         } else {
-            tipsWords.innerHTML = createHTML(content);
+            setHTML(tipsWords, content);
         }
         tipsWords.style.marginLeft = -tipsWords.offsetWidth / 2 + "px";
         setTimeout(() => {
@@ -11532,12 +12154,13 @@
         }, 1);
     }
 
-    const loadmoreReg = /^\s*((点击?)?(这里)?((看|加载|展开)(更多|剩余)|继续加载)|(點擊?)?(這裡)?((看|加載|展開)(更多|剩餘)|繼續加載)|load\s*more|もっと読み込む)[\.…▼\s\d%]*$/i;
-    const defaultLoadmoreSel = ".loadMore,.LoadMore,[class^='load-more'],[class*=' load-more'],.show-more,button.show_more,button[data-testid='more-results-button'],#btn_preview_remain,.view-more-btn";
+    const loadmoreReg = /^\s*((点击?)?(这里)?((看|显示|加载|展开)(更多|剩余)|继续加载)|(點擊?)?(這裡)?((看|顯示|加載|展開)(更多|剩餘)|繼續加載)|load\s*more|もっと読み込む)[\.…▼\s\d%]*$/i;
+    const defaultLoadmoreSel = ".loadMore,.LoadMore,[class^='load-more'],[class*=' load-more'],[class*='show-more'],.show-more,button.show_more,button[data-testid='more-results-button'],#dataMoreBtn,#btn_preview_remain,.view-more-btn";
     function getLoadMore(doc, loadmoreBtn) {
         if (!loadmoreBtn || !getBody(doc).contains(loadmoreBtn) || /less/.test(loadmoreBtn.innerText)) loadmoreBtn = null;
         let loadMoreSel = ruleParser.curSiteRule.loadMore;
         if (!ruleParser.curSiteRule.smart && !loadMoreSel) return null;
+        if (!loadMoreSel && ruleParser.isFormPage(doc)) return null;
         if (loadmoreBtn) return loadmoreBtn;
         let btnSel = loadMoreSel || defaultLoadmoreSel;
         if (btnSel) {
@@ -11650,11 +12273,11 @@
             pageBar.style.order = exampleStyle.order;
         }
         pageBar.title = i18n(isPause ? "enable" : "disable");
-        upSpan.innerHTML = createHTML(upSvg);
+        setHTML(upSpan, upSvg);
         upSpan.children[0].style.cssText = upSvgCSS;
         upSpan.title = i18n("toTop");
         upSpan.href = ruleParser.initUrl || '';
-        downSpan.innerHTML = createHTML(downSvg);
+        setHTML(downSpan, downSvg);
         downSpan.children[0].style.cssText = downSvgCSS;
         downSpan.title = i18n("toBottom");
         upSpan.style.cssText = initStyle;
@@ -11672,15 +12295,15 @@
             getBody(document).removeEventListener('touchstart', touchBodyHandler, { passive: false, capture: false });
         };
         if (ruleParser.nextTitle) {
-            pageText.innerHTML = createHTML(ruleParser.nextTitle + " ");
+            setHTML(pageText, ruleParser.nextTitle + " ");
             pageText.title = ruleParser.nextTitle;
         }
         if (ruleParser.curSiteRule.pageNum || pageNumReg.test(url)) {
-            pageText.innerHTML = createHTML(pageText.innerHTML + i18n("page"));
+            setHTML(pageText, pageText.innerHTML + i18n("page"));
             pageNum = document.createElement("span");
             let num = ruleParser.getPageNumFromUrl(url, curPage);
             localPage = num;
-            pageNum.innerHTML = createHTML(num + "<i style='font-size: 0;'>&nbsp;</i>");
+            setHTML(pageNum, num + "<i style='font-size: 0;'>&nbsp;</i>");
             pageNum.className = "pagetual_pageNum";
             pageNum.title = i18n("inputPageNum");
             pageNum.style.cssText = pageTextStyle;
@@ -11705,16 +12328,16 @@
             });
             pageBar.appendChild(pageNum);
         } else {
-            pageText.innerHTML = createHTML(pageText.innerHTML + i18n("page") + curPage + "<i style='font-size: 0;'>&nbsp;</i>");
+            setHTML(pageText, pageText.innerHTML + i18n("page") + curPage + "<i style='font-size: 0;'>&nbsp;</i>");
         }
         pageBar.id = "pagetual_pageBar" + localPage;
         let preBtn = document.createElement("span");
-        preBtn.innerHTML = createHTML("∧");
+        setHTML(preBtn, "∧");
         preBtn.title = i18n("prevPage");
         preBtn.className = "prevScreen";
         preBtn.style.cssText = "display: none;text-align: center;right: unset; float: left; width: 40px; background: rgba(240, 240, 240, 0.8); position: absolute; z-index: 9999999; box-shadow: rgb(0 0 0 / 50%) 0px -5px 5px; border-radius: 20px 20px 0 0; margin-top: -30px; ";
         let nextBtn = document.createElement("span");
-        nextBtn.innerHTML = createHTML("∨");
+        setHTML(nextBtn, "∨");
         nextBtn.title = i18n("nextPage");
         nextBtn.className = "nextScreen";
         nextBtn.style.cssText = "display: none;text-align: center;right: unset; float: left; width: 40px; background: rgba(240, 240, 240, 0.8); position: absolute; z-index: 9999999; box-shadow: rgb(0 0 0 / 50%) 0px 5px 5px; border-radius: 0 0 20px 20px; margin-top: 30px; ";
@@ -11750,7 +12373,7 @@
             let bgRing = document.createElement("span");
             bgRing.className = "refreshRing";
             bgRing.style.display = "none";
-            bgRing.innerHTML = createHTML(upSvg);
+            setHTML(bgRing, upSvg);
             pageText.title = "Refresh";
             pageText.appendChild(bgRing);
             pageText.addEventListener("click", e => {
@@ -11800,7 +12423,7 @@
                 example = compareNodeName(example, ["tr", "tbody"]) ? example : example.nextElementSibling || example;
                 if (compareNodeName(example, ["tbody"])) example = example.querySelector("tr");
                 let nextTr = example;
-                while (nextTr && nextTr.children.length == 0) nextTr = nextTr.nextElementSibling;
+                while (nextTr && (nextTr.children.length == 0 || (nextTr.children.length == 1 && !nextTr.children[0].offsetParent))) nextTr = nextTr.nextElementSibling;
                 if (nextTr) example = nextTr;
                 let tdNum = 0;
                 if (exampleStyle.display == "table-row") {
@@ -11911,7 +12534,7 @@
             try {
                 let observer = new IntersectionObserver(entries => {
                     if (entries[0].intersectionRatio > 0 && sideController.pagenum.innerHTML != localPage) {
-                        sideController.pagenum.innerHTML = createHTML(localPage);
+                        setHTML(sideController.pagenum, localPage);
                     }
                 });
                 observer.observe(pageBar);
@@ -11988,7 +12611,7 @@
             var nativeTextareaValueSetter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value").set;
             nativeTextareaValueSetter.call(input, v);
         } else {
-            input.innerHTML = createHTML(v);
+            setHTML(input, v);
         }
         event = new Event('input', { bubbles: true });
         let tracker = input._valueTracker;
@@ -12122,7 +12745,7 @@
             var nativeTextareaValueSetter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value").set;
             nativeTextareaValueSetter.call(input, v);
         } else {
-            input.innerHTML = createHTML(v);
+            setHTML(input, v);
         }
         event = new Event('input', { bubbles: true });
         let tracker = input._valueTracker;
@@ -12192,21 +12815,33 @@
             let doc;
             try {
                 doc = iframe.contentDocument || iframe.contentWindow.document;
+                if (!ruleParser.allowAutoPaging(doc)) {
+                    if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+                    return callback(false, false);
+                }
                 doc.hasFocus = () => true;
             } catch(e) {}
-            let pageEleTryTimes = 0;
+            let pageEleTryTimes = 0, pageDocNotified = false;
             async function checkIframe() {
                 if (urlChanged || isPause) {
                     return callback(false, false);
                 }
                 try {
                     doc = doc || iframe.contentDocument || iframe.contentWindow.document;
+                    if (!ruleParser.allowAutoPaging(doc)) {
+                        if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+                        return callback(false, false);
+                    }
                     if (checkEval && !await checkEval(doc)) {
                         setTimeout(() => {
                             checkIframe();
                         }, waitTime);
                         return;
                     } else {
+                        if (!pageDocNotified) {
+                            pageDocNotified = true;
+                            ruleParser.notifyNextPageDoc(doc);
+                        }
                         let preCode = ruleParser.curSiteRule.pagePre, eles = null;
                         if (preCode) {
                             try {
@@ -12220,7 +12855,7 @@
                                 }
                                 if (typeof preResult !== "undefined") {
                                     if (typeof preResult === "string") {
-                                        doc.documentElement.innerHTML = preResult;
+                                        setHTML(doc.documentElement, preResult, doc);
                                     } else eles = preResult;
                                 }
                             } catch(e) {
@@ -12270,6 +12905,12 @@
                     nextPage();
                 }
                 if (iframe && iframe.parentNode) iframe.parentNode.removeChild(iframe);
+            }
+            let maxHeight = Math.max(getBody(doc).scrollHeight, doc.documentElement.scrollHeight),currentScrollTop = 0;
+            while(currentScrollTop < maxHeight) {
+                currentScrollTop += 200;
+                getBody(doc).scrollTop = currentScrollTop;
+                doc.documentElement.scrollTop = currentScrollTop;
             }
             setTimeout(() => {
                 checkIframe();
@@ -12496,12 +13137,12 @@
             }
             let eles = ruleParser.getPageElement(iframeDoc, emuIframe.contentWindow, true), checkItem;
             if (eles && eles.length > 0) {
-                eles = [].filter.call(eles, ele => {return ele && !compareNodeName(ele, ["style", "script", "meta"])});
-                if (compareNodeName(eles[0], ["ul"]) || eles.length == 1) checkItem = eles[0];
-                else if (eles[0].parentNode == eles[1].parentNode) {
-                    checkItem = eles[0].parentNode;
+                const filterEles = [].filter.call(eles, ele => {return ele && !compareNodeName(ele, ["style", "script", "meta"])});
+                if (compareNodeName(filterEles[0], ["ul"]) || filterEles.length == 1) checkItem = filterEles[0];
+                else if (filterEles[0].parentNode == filterEles[1].parentNode) {
+                    checkItem = filterEles[0].parentNode;
                 } else {
-                    checkItem = eles[0];
+                    checkItem = filterEles[0];
                 }
             }
             if (!checkItem) {
@@ -12536,6 +13177,8 @@
                         returnFalse("Stop as same content");
                     } else {
                         orgContent = preContent;
+                        ruleParser.notifyNextPageDoc(iframeDoc);
+                        eles = ruleParser.getPageElement(iframeDoc, emuIframe.contentWindow, true);
                         await ruleParser.hookUrl(iframeDoc);
                         if (!nextLink || !nextLink.offsetParent) {
                             nextLink = await ruleParser.getNextLink(iframeDoc, true);
@@ -12579,6 +13222,7 @@
             emuIframe.addEventListener("load", e => {
                 try {
                     iframeDoc = emuIframe.contentDocument || emuIframe.contentWindow.document;
+                    if (!ruleParser.allowAutoPaging(iframeDoc)) return callback(false, false);
                     iframeDoc.hasFocus = () => true;
                 } catch(e) {
                     if (e.message && e.message.indexOf("cross-origin") != -1 && notSetSandbox && emuIframe.hasAttribute("sandbox")) {
@@ -12780,6 +13424,7 @@
 
     var curForceIframe;
     function forceIframe(url, callback) {
+        let pageRule = ruleParser.curSiteRule;
         url = url.indexOf('=') == -1 ? url.replace(/#[^#]*/,"") : url;
         let curIframe = document.createElement('iframe'), iframeDoc, pageElement = null, inAction = true;
         let loadedHandler = () => {
@@ -12854,6 +13499,8 @@
                 }, waitTime);
                 return;
             }
+            if (checkEval && !ruleParser.allowAutoPaging(iframeDoc, pageRule)) return callback(false);
+            ruleParser.notifyNextPageDoc(iframeDoc);
             loadedHandler();
         }
         curIframe.name = 'pagetual-iframe';
@@ -12866,6 +13513,7 @@
             if (isPause) return callback(false);
             try {
                 iframeDoc = curIframe.contentDocument || curIframe.contentWindow.document;
+                if (!ruleParser.allowAutoPaging(iframeDoc, pageRule)) return callback(false);
             } catch(e) {
                 debug(corsTips);
                 isPause = true;
@@ -12885,7 +13533,7 @@
                 let cssArr = css.split("inIframe:");
                 if (cssArr && cssArr.length > 1) {
                     let styleEle = iframeDoc.createElement("style");
-                    styleEle.innerHTML = cssArr[1];
+                    setHTML(styleEle, cssArr[1]);
                     iframeDoc.head.appendChild(styleEle);
                 }
             }
@@ -12986,6 +13634,7 @@
 
     async function nextPage() {
         if (isPause || isLoading || forceState === 1) return;
+        let pageRule = ruleParser.curSiteRule;
         if (ruleParser.curSiteRule.delay) {
             try {
                 let checkDelay = ((typeof ruleParser.curSiteRule.delay === 'function') ? ruleParser.curSiteRule.delay : Function('"use strict";' + ruleParser.curSiteRule.delay))();
@@ -13054,6 +13703,7 @@
             }
             let sleep = ruleParser.curSiteRule.sleep || 0;
             setTimeout(() => {
+                if (!ruleParser.allowAutoPaging(document, pageRule)) return loadPageOver();
                 if (ruleParser.curSiteRule.pageElementByJs) {
                     var over = eles => {
                         if (urlChanged || isPause) {

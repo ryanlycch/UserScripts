@@ -17,7 +17,8 @@ or
   getImage(a, p): Replace the image URL when pointing to an image, 'a' refers to the first parent A element, and 'p' is an array of all parent elements, see the example below for details
 }
 Other parameter items can be added as needed.
-Note that css/ext/xhr/lazyAttr (lazy loaded original image URL attribute name)/description (description when collecting images, support selector or xpath)/clickToOpen should only be used after specifying the url.
+Note that css/ext/xhr/lazyAttr (lazy loaded original image URL attribute name)/description (description when collecting images, support selector or xpath)/clickToOpen/saveName should only be used after specifying the url.
+saveName overrides download filenames with a template (e.g. "artist-{filename}") or a synchronous function receiving {url, pageUrl, linkUrl, img, title, filename, description}; see README.md for examples.
 xhr is used to obtain the attributes of the pictures on the inner pages.
     1. First, use xhr.url() to filter and return the url of the parent a tag, and then the script will automatically grab the webpage pointed to by the url.
     2. And get pictures through xhr.
@@ -302,8 +303,8 @@ var siteInfo = [
         name: '花瓣网',
         url: /^https?:\/\/huaban\.com\//i,
         ext: 'previous-2',
-        r: [/(.*img.hb.aicdn.com\/.*)_fw(?:236|320)$/i, /_fw\d+\w+/i],
-        s: ['$1_fw658', ''],
+        r: [/(.*img.hb.aicdn.com\/.*)_fw(?:236|320)$/i, /(\/small)(\/.*)_fw\d+\w+/i, /_fw\d+\w+/i],
+        s: ['$1_fw658', '$2', ''],
         description: './../following-sibling::p[@class="description"]',
         exclude: /weixin_code\.png$/i
     },
@@ -635,6 +636,12 @@ var siteInfo = [
         name: "推特",
         url: /https:\/\/(www\.)?(x|twitter)\.com|pbs\.twimg\.com/,
         description: ["./..", "aria-label"],
+        saveName: function({url, pageUrl, linkUrl}) {
+            const media = new URL(url).pathname.match(/^\/media\/([^/.?:]+)/);
+            if (!media) return "";
+            const tweet = [linkUrl, pageUrl].map(href => href.match(/^https?:\/\/(?:www\.)?(?:x|twitter)\.com\/(\w+)\/status\/(\d+)(?:\/photo\/(\d+))?(?:[/?#]|$)/i)).find(Boolean);
+            return tweet ? tweet[1] + "-" + tweet[2] + "-" + (tweet[3] || media[1]) : media[1];
+        },
         getImage: function(a, p){
             let newsrc = this.src.replace("_normal.",".").replace("_200x200.",".").replace("_mini.",".").replace("_bigger.",".").replace(/_x\d+\./,".");
             if (newsrc != this.src) return newsrc;
@@ -1043,14 +1050,13 @@ var siteInfo = [
                 const re = /^https?:\/\/(?:www\.)?(?:(realbooru\.com|rule34\.xxx))\/index\.php\?page=post&s=view&id=(\d+).*/;
                 const m = a.href.match(re);
                 if (m) {
-                    return m[1] == "rule34.xxx" ? `https://api.${m[1]}/index.php?page=dapi&s=post&q=index&id=${m[2]}&json=1` : `https://${m[1]}/index.php?page=dapi&s=post&q=index&id=${m[2]}&json=1`;
+                    return a.href;
                 }
             },
             query: function(html, doc, url) {
                 try {
-                    const o = JSON.parse(html);
-                    let url = o[0];
-                    return url.file_url || `https://${location.hostname}/images/${url.directory}/${url.image}`;
+                    const o = doc.querySelector(".link-list>ul>li>a[href^=http]");
+                    return o && o.href;
                 } catch { }
             }
         }
@@ -1074,7 +1080,7 @@ var siteInfo = [
             }
             return target;
         },
-        r: [/\/w\/\d+\/(h\/\d+\/)?(q\/\d+\/)?/i, /.*\.xhscdn\.com.*\/(\w+)(!.*|$)/i],
+        r: [/\/w\/\d+\/(h\/\d+\/)?(q\/\d+\/)?/i, /.*\.xhscdn\.com.*\d\/(\w+)(!.*|$)/i],
         s: ["/w/1080/", "https://sns-img-bd.xhscdn.com/$1"]
     },
     {
@@ -1092,7 +1098,7 @@ var siteInfo = [
                 if (!img) return;
                 newsrc = img.src;
             }
-            return newsrc.replace(/\?.*$/i,"").replace(/\/an_webp\/([^\/]+)\/mqdefault_6s\.webp/, "/vi/$1/hqdefault.jpg");
+            return newsrc.replace(/\?.*$/i,"").replace(/\/an_webp\/([^\/]+)\/mqdefault_6s\.webp/, "/vi/$1/maxresdefault.jpg").replace(/hq\w+\.jpg/, "maxresdefault.jpg");
         },
         getImage: function(a, p) {
             var newsrc=this.src;
@@ -1100,7 +1106,7 @@ var siteInfo = [
                 newsrc = p[2].querySelector("img").src;
             }
             if(!newsrc || newsrc.indexOf("i.ytimg.com") == -1) return;
-            return newsrc.replace(/\?.*$/i,"").replace(/\/an_webp\/([^\/]+)\/mqdefault_6s\.webp/, "/vi/$1/hqdefault.jpg");
+            return newsrc.replace(/\?.*$/i,"").replace(/\/an_webp\/([^\/]+)\/mqdefault_6s\.webp/, "/vi/$1/maxresdefault.jpg").replace(/hq\w+\.jpg/, "maxresdefault.jpg");
         }
     },
     {
@@ -1133,8 +1139,8 @@ var siteInfo = [
         name: "gelbooru",
         url: /gelbooru\.com/,
         src: /(thumbnails|samples)\/(.*)\/(thumbnail|sample)_/i,
-        r: /.*\/(thumbnails|samples)\/(.*)\/(thumbnail|sample)_(.*)\..*/i,
-        s: ["https://img4.gelbooru.com/images/$2/$4.png","https://img4.gelbooru.com/images/$2/$4.jpg","https://img4.gelbooru.com/images/$2/$4.jpeg"]
+        r: /.*\/(img\d+)\.gelbooru\.com\/+(?:thumbnails|samples)\/([0-9a-f]+\/[0-9a-f]+)\/(?:thumbnail|sample)_([0-9a-f]+)\..*/i,
+        s: ["https://$1.gelbooru.com/images/$2/$3.png","https://$1.gelbooru.com/images/$2/$3.jpg","https://$1.gelbooru.com/images/$2/$3.jpeg","https://$1.gelbooru.com/images/$2/$3.gif"]
     },
     {
         name: "donmai",
@@ -1482,7 +1488,7 @@ var siteInfo = [
     {
         name: "nhentai",
         url: /\bnhentai\./i,
-        r: [/(cdn\..*\d+)t(\.[a-z]+)$/, /\/\/\w+(\..*\/)(\d+)t(\.[a-z]+)$/i],
+        r: [/(cdn\..*\d+)t(\.[a-z]+)$/, /\/\/\w+(\..*\/)(\d+)t(\.[a-z]+)(\.[a-z]+)?$/i],
         s: ["$1$2","//i$1$2$3"],
         example: "http://nhentai.net/g/113475/"
     },
@@ -2032,5 +2038,11 @@ var siteInfo = [
             url: "/^https://(www\\.)?img(?:inn|sed)\\.com/p/[\\w-]/",
             query: '.swiper-slide,.downloads a'
         }
+    },
+    {
+        name: "zlib",
+        src: /^https:\/\/[^\/]+\.cdn\-zlib\./i,
+        r: /covers\d+/i,
+        s: 'covers4096'
     }
 ];
